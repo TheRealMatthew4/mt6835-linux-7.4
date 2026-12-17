@@ -37,6 +37,20 @@ properties:
     type: object
     $ref: /schemas/regulator/mediatek,mt6377-regulator.yaml#
 
+  rtc:
+    type: object
+    $ref: /schemas/rtc/rtc.yaml#
+    unevaluatedProperties: false
+    description:
+      The real-time clock, battery-backed, which the bootloader also reads.
+
+    properties:
+      compatible:
+        const: mediatek,mt6377-rtc
+
+    required:
+      - compatible
+
 required:
   - compatible
   - reg
@@ -69,6 +83,10 @@ examples:
                     regulator-min-microvolt = <3000000>;
                     regulator-max-microvolt = <3000000>;
                 };
+            };
+
+            rtc {
+                compatible = "mediatek,mt6377-rtc";
             };
         };
     };
