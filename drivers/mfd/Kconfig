@@ -1154,6 +1154,21 @@ config MFD_MT6370
 	  This driver can also be built as a module. If so, the module
 	  will be called "mt6370".
 
+config MFD_MT6377
+	tristate "MediaTek MT6377 SPMI PMIC"
+	depends on SPMI
+	depends on OF
+	select REGMAP_SPMI
+	help
+	  Say yes here to add support for the MediaTek MT6377, the main PMIC
+	  of MT6835 based devices, connected over SPMI. This driver sets up
+	  the register access and populates the PMIC's function blocks;
+	  their own drivers (regulators, RTC, ADC, keys) must be enabled
+	  separately.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called "mt6377".
+
 config MFD_MT6397
 	tristate "MediaTek MT6397 PMIC Support"
 	select MFD_CORE
