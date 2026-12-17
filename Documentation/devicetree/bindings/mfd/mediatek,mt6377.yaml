@@ -12,8 +12,9 @@ maintainers:
 description:
   The MT6377 is the main power management IC of MediaTek MT6835 based
   devices, connected over SPMI. Besides its buck and LDO regulators it has
-  an RTC, an auxiliary ADC, power and home key inputs and an accessory
-  detection block; their functions are described as child nodes.
+  an RTC, an auxiliary ADC, power and home key inputs, an audio codec and
+  an accessory detection block; their functions are described as child
+  nodes.
 
 properties:
   compatible:
@@ -39,6 +40,11 @@ properties:
   adc:
     type: object
     $ref: /schemas/iio/adc/mediatek,mt6359-auxadc.yaml#
+    unevaluatedProperties: false
+
+  audio-codec:
+    type: object
+    $ref: /schemas/sound/mediatek,mt6377-sound.yaml#
     unevaluatedProperties: false
 
   efuse:
