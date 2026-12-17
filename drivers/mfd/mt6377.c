@@ -77,6 +77,8 @@ static const struct regmap_irq mt6377_irqs[] = {
 	MT6377_IRQ(61),		/* CHRDET */
 	MT6377_IRQ(62),		/* CHRDET_EDGE */
 	MT6377_IRQ(63),		/* VCDT_HV_DET */
+	/* SCK */
+	MT6377_IRQ(96),		/* RTC */
 	/* AUD */
 	MT6377_IRQ(128),	/* AUDIO */
 	MT6377_IRQ(129),	/* ACCDET */
