@@ -5,6 +5,7 @@
 
 #include <linux/clk.h>
 #include <linux/dma-mapping.h>
+#include <linux/iommu.h>
 #include <linux/mailbox_controller.h>
 #include <linux/of.h>
 #include <linux/pm_runtime.h>
@@ -803,6 +804,47 @@ void mtk_crtc_async_update(struct drm_crtc *crtc, struct drm_plane *plane,
 	mtk_crtc_update_config(mtk_crtc, false);
 }
 
+/*
+ * The first component powers the path. Every other component that fetches
+ * memory through the IOMMU is powered too: its SMI larb, which switches its
+ * ports to translation, only resumes together with the component itself.
+ */
+static bool mtk_crtc_comp_needs_power(struct mtk_crtc *mtk_crtc, unsigned int i)
+{
+	struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[i];
+
+	return i == 0 || (comp->dev && dev_iommu_fwspec_get(comp->dev));
+}
+
+static int mtk_crtc_power_on(struct mtk_crtc *mtk_crtc)
+{
+	int i, ret;
+
+	for (i = 0; i < mtk_crtc->ddp_comp_nr; i++) {
+		if (!mtk_crtc_comp_needs_power(mtk_crtc, i))
+			continue;
+		ret = mtk_ddp_comp_power_on(mtk_crtc->ddp_comp[i]);
+		if (ret < 0)
+			goto err_power_off;
+	}
+	return 0;
+
+err_power_off:
+	while (--i >= 0)
+		if (mtk_crtc_comp_needs_power(mtk_crtc, i))
+			mtk_ddp_comp_power_off(mtk_crtc->ddp_comp[i]);
+	return ret;
+}
+
+static void mtk_crtc_power_off(struct mtk_crtc *mtk_crtc)
+{
+	int i;
+
+	for (i = mtk_crtc->ddp_comp_nr - 1; i >= 0; i--)
+		if (mtk_crtc_comp_needs_power(mtk_crtc, i))
+			mtk_ddp_comp_power_off(mtk_crtc->ddp_comp[i]);
+}
+
 static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 				   struct drm_atomic_commit *state)
 {
@@ -813,7 +855,7 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 
 	drm_dbg_driver(dev, "%s %d\n", __func__, crtc->base.id);
 
-	ret = mtk_ddp_comp_power_on(comp);
+	ret = mtk_crtc_power_on(mtk_crtc);
 	if (ret < 0) {
 		DRM_DEV_ERROR(comp->dev, "Failed to enable power domain: %d\n", ret);
 		return;
@@ -823,7 +865,7 @@ static void mtk_crtc_atomic_enable(struct drm_crtc *crtc,
 
 	ret = mtk_crtc_ddp_hw_init(mtk_crtc);
 	if (ret) {
-		mtk_ddp_comp_power_off(comp);
+		mtk_crtc_power_off(mtk_crtc);
 		return;
 	}
 
@@ -835,7 +877,6 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
 				    struct drm_atomic_commit *state)
 {
 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
-	struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[0];
 	struct drm_device *dev = mtk_crtc->base.dev;
 	int i;
 
@@ -867,7 +908,7 @@ static void mtk_crtc_atomic_disable(struct drm_crtc *crtc,
 
 	drm_crtc_vblank_off(crtc);
 	mtk_crtc_ddp_hw_fini(mtk_crtc);
-	mtk_ddp_comp_power_off(comp);
+	mtk_crtc_power_off(mtk_crtc);
 
 	mtk_crtc->enabled = false;
 }
