@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/reset/mediatek,mt6835-ufscfg.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek MT6835 UFS configuration reset controllers
+
+maintainers:
+  - Haipeng Lin <jimmie.lin@gmail.com>
+
+description:
+  The UFS subsystem of MT6835 has two configuration blocks, one in the
+  always-on (AO) part and one in the power-down (PDN) part. Each holds
+  software reset controls for the UFS host, with separate assert and
+  deassert registers; see include/dt-bindings/reset/mediatek,mt6835-resets.h
+  for the reset indices.
+
+properties:
+  compatible:
+    enum:
+      - mediatek,mt6835-ufscfg-ao
+      - mediatek,mt6835-ufscfg-pdn
+
+  reg:
+    maxItems: 1
+
+  '#reset-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - '#reset-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        reset-controller@112b8000 {
+            compatible = "mediatek,mt6835-ufscfg-ao";
+            reg = <0 0x112b8000 0 0x1000>;
+            #reset-cells = <1>;
+        };
+    };
