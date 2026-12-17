@@ -182,6 +182,11 @@
 	status = "okay";
 };
 
+&gpu {
+	mali-supply = <&mt6319_vbuck3>;
+	status = "okay";
+};
+
 /*
  * Battery charging: the fuel gauge and the main charger on i2c3, a second
  * charger on i2c0.
