@@ -1325,7 +1325,6 @@
 		mmsys: syscon@14000000 {
 			compatible = "mediatek,mt6835-mmsys", "syscon";
 			reg = <0 0x14000000 0 0x1000>;
-			power-domains = <&spm MT6835_POWER_DOMAIN_DISP>;
 			#clock-cells = <1>;
 		};
 
@@ -1579,8 +1578,22 @@
 					power-domain@MT6835_POWER_DOMAIN_DISP {
 						reg = <MT6835_POWER_DOMAIN_DISP>;
 						clocks = <&topckgen CLK_TOP_DISP0_SEL>,
-							 <&topckgen CLK_TOP_MDP0_SEL>;
-						clock-names = "disp", "mdp";
+							 <&topckgen CLK_TOP_MDP0_SEL>,
+							 <&mmsys CLK_MM_SMI_IOMMU>,
+							 <&mdpsys CLK_MDP_SMI0>,
+							 <&mmsys CLK_MM_APB_BUS>,
+							 <&mmsys CLK_MM_DISP_HRT_URGENT>;
+						/*
+						 * The display and data path SMI ports
+						 * only acknowledge the bus protection
+						 * while their gates run. The APB bus
+						 * and HRT urgent gates serve mmsys as
+						 * a whole; their gate registers reset
+						 * with this domain, so the domain
+						 * itself enables them at power-on.
+						 */
+						clock-names = "disp", "mdp", "disp-0",
+							      "disp-1", "disp-2", "disp-3";
 						#power-domain-cells = <0>;
 					};
 
@@ -1750,5 +1763,10 @@
 			#iommu-cells = <1>;
 		};
 
+		mdpsys: clock-controller@1f000000 {
+			compatible = "mediatek,mt6835-mdpsys";
+			reg = <0 0x1f000000 0 0x1000>;
+			#clock-cells = <1>;
+		};
 	};
 };
