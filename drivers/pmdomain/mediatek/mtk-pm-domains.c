@@ -788,8 +788,24 @@ static int scpsys_power_off_internal(struct scpsys_domain *pd)
 	int ret;
 
 	ret = scpsys_bus_protect_enable(pd, 0);
-	if (ret < 0)
+	if (ret < 0) {
+		/* XT2575 bring-up: genpd ignores power-off failures in noirq. */
+		void __iomem *ifr = ioremap(0x10001c10, 0x10);
+		void __iomem *mdp = ioremap(0x1f000100, 0x20);
+		void __iomem *mm = ioremap(0x14000100, 0x20);
+
+		dev_err(scpsys->dev,
+			"%s: bus protection timed out (%d): en %08x rdy %08x mdp_cg %08x/%08x mm_cg %08x/%08x subsys_clks %d, enabled %d/%d\n",
+			pd->genpd.name, ret, readl(ifr), readl(ifr + 0xc),
+			readl(mdp), readl(mdp + 0x10), readl(mm), readl(mm + 0x10),
+			pd->num_subsys_clks,
+			pd->num_subsys_clks ? __clk_is_enabled(pd->subsys_clks[0].clk) : -1,
+			pd->num_clks > 1 ? __clk_is_enabled(pd->clks[1].clk) : -1);
+		iounmap(ifr);
+		iounmap(mdp);
+		iounmap(mm);
 		return ret;
+	}
 
 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_MODEM_SECURE_PWRSEQ)) {
 		ret = scpsys_modem_sec_power_on(false);
