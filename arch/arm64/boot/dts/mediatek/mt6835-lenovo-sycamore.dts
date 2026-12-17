@@ -156,6 +156,11 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 
+		pmic_adc: adc {
+			compatible = "mediatek,mt6377-auxadc";
+			#io-channel-cells = <1>;
+		};
+
 		/*
 		 * Only outputs with a consumer are described: outputs described
 		 * without one would be switched off once the driver can do so.
