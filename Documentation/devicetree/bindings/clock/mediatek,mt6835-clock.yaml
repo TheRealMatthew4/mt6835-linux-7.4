@@ -18,7 +18,8 @@ description: |
                               clock gate
 
   The imp_iic_wrap blocks provide the clock gates of the I2C buses, one block
-  per group of buses.
+  per group of buses. mfgcfg provides the GPU core clock gate; its registers
+  are only reachable while the GPU's top power domain is on.
 
   The clock IDs are defined in
   <dt-bindings/clock/mediatek,mt6835-clock.h>.
@@ -30,6 +31,7 @@ properties:
       - mediatek,mt6835-imp-iic-wrap-en
       - mediatek,mt6835-imp-iic-wrap-s
       - mediatek,mt6835-imp-iic-wrap-ws
+      - mediatek,mt6835-mfgcfg
 
   reg:
     maxItems: 1
@@ -37,10 +39,25 @@ properties:
   '#clock-cells':
     const: 1
 
+  power-domains:
+    maxItems: 1
+
 required:
   - compatible
   - reg
   - '#clock-cells'
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          const: mediatek,mt6835-mfgcfg
+    then:
+      required:
+        - power-domains
+    else:
+      properties:
+        power-domains: false
 
 additionalProperties: false
 
