@@ -13,14 +13,23 @@
  * range as no-map before the linear map is built. The range is taken from
  * LK's /chosen properties atag,videolfb-fb_base_h, atag,videolfb-fb_base_l
  * and atag,videolfb-vramSize.
+ *
+ * The buffer still holds LK's last screen (logo, boot-state warning). fbcon
+ * only redraws the cells it writes to, so that text would stay visible
+ * around the console; the range is therefore cleared once, before the
+ * framebuffer drivers probe.
  */
 
 #define pr_fmt(fmt) "mtk-lk-fb: " fmt
 
 #include <linux/init.h>
+#include <linux/io.h>
 #include <linux/memblock.h>
 #include <linux/of_fdt.h>
 #include <linux/printk.h>
+
+static phys_addr_t lk_fb_base __initdata;
+static u32 lk_fb_size __initdata;
 
 static bool __init chosen_u32(int node, const char *name, u32 *val)
 {
@@ -53,9 +62,32 @@ static int __init mtk_lk_fb_nomap(char *unused)
 	ret = memblock_mark_nomap(base, size);
 	if (ret)
 		pr_err("cannot mark %pa+%#x no-map: %d\n", &base, size, ret);
-	else
+	else {
 		pr_info("%pa+%#x marked no-map\n", &base, size);
+		lk_fb_base = base;
+		lk_fb_size = size;
+	}
 
 	return 0;
 }
 early_param("mtk_lk_fb_nomap", mtk_lk_fb_nomap);
+
+static int __init mtk_lk_fb_clear(void)
+{
+	void __iomem *fb;
+
+	if (!lk_fb_size)
+		return 0;
+
+	fb = ioremap_wc(lk_fb_base, lk_fb_size);
+	if (!fb) {
+		pr_warn("cannot map the framebuffer to clear it\n");
+		return 0;
+	}
+	memset_io(fb, 0, lk_fb_size);
+	iounmap(fb);
+
+	return 0;
+}
+/* Before simple-framebuffer and fbcon (device initcalls) take over. */
+arch_initcall(mtk_lk_fb_clear);
