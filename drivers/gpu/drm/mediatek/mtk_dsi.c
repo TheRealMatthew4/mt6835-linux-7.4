@@ -1195,6 +1195,10 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 		       dsi->regs + data->reg_adv[DSI_SHADOW_DEBUG]);
 
 	mtk_dsi_reset_engine(dsi);
+	/* The engine reset may clear the shadow bypass: set it again. */
+	if (data->reg_adv[DSI_SHADOW_DEBUG])
+		writel(FORCE_COMMIT | BYPASS_SHADOW,
+		       dsi->regs + data->reg_adv[DSI_SHADOW_DEBUG]);
 	/*
 	 * Start in command mode: a bootloader may leave the controller
 	 * streaming video, and the engine reset keeps the mode register.
