@@ -1414,4 +1414,18 @@ config TOUCHSCREEN_HIMAX_HX83112B
 	  To compile this driver as a module, choose M here: the
 	  module will be called himax_hx83112b.
 
+config TOUCHSCREEN_HIMAX_HX83102J
+	tristate "Himax HX83102J touchscreen driver (SPI)"
+	depends on SPI
+	select CRC32
+	help
+	  Say Y here to enable support for the touchscreen function of the
+	  Himax HX83102J touch and display driver IC on SPI, with firmware
+	  that the host downloads at every power-up.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called himax_hx83102j.
+
 endif
