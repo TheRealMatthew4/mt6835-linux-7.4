@@ -491,6 +491,13 @@ static int pmif_spmi_write_cmd(struct spmi_controller *ctrl, u8 opc, u8 sid,
 	return 0;
 }
 
+/*
+ * HACK: when set, the requests of dispatched slaves are not acknowledged, as
+ * in the RCS threaded handler before they were.
+ */
+static bool xt_rcs_noclear;
+module_param(xt_rcs_noclear, bool, 0644);
+
 static irqreturn_t mtk_spmi_irq_thread(int irq, void *data)
 {
 	struct pmif_bus *pbus = data;
@@ -535,7 +542,8 @@ static irqreturn_t mtk_spmi_irq_thread(int irq, void *data)
 			 * The interrupt is oneshot, so it stays masked until the
 			 * thread returns.
 			 */
-			mtk_spmi_writel(arb, pbus, bank_mask, i);
+			if (!xt_rcs_noclear)
+				mtk_spmi_writel(arb, pbus, bank_mask, i);
 			handle_nested_irq(virq);
 			irq_handled = true;
 		}
