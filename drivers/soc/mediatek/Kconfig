@@ -60,6 +60,21 @@ config MTK_REGULATOR_COUPLER
 	default ARCH_MEDIATEK
 	depends on REGULATOR
 
+config MTK_LK_ESCAPE
+	bool "Return to fastboot after a panic (bring-up aid)"
+	depends on ARCH_MEDIATEK && OF
+	help
+	  For bringing up a kernel on a MediaTek device booted by LK when the
+	  kernel has to live in the active boot slot. Early in boot this sets
+	  the watchdog's persistent reboot mode so that a panic or emergency
+	  restart stops in fastboot, while an orderly reboot boots normally
+	  again (or enters fastboot with "reboot bootloader"). It also
+	  restarts at once when LK booted in recovery mode, which turns the
+	  recovery key combination into a way back to fastboot.
+
+	  Not for production kernels: recovery mode can never be booted.
+	  Say N unless you are bringing up a board.
+
 config MTK_MMSYS
 	tristate "MediaTek MMSYS Support"
 	default ARCH_MEDIATEK
