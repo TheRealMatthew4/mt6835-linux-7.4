@@ -75,6 +75,16 @@ config MTK_LK_ESCAPE
 	  Not for production kernels: recovery mode can never be booted.
 	  Say N unless you are bringing up a board.
 
+config MTK_LK_FB_NOMAP
+	bool "Keep LK's framebuffer out of the linear map"
+	depends on ARCH_MEDIATEK && OF_EARLY_FLATTREE
+	help
+	  MediaTek's LK bootloader hands over a running framebuffer in
+	  ordinary reserved memory, which arm64 cannot ioremap, so
+	  simple-framebuffer fails on it. With "mtk_lk_fb_nomap" on the
+	  command line, the range LK reports in /chosen is marked no-map
+	  early in boot instead.
+
 config MTK_MMSYS
 	tristate "MediaTek MMSYS Support"
 	default ARCH_MEDIATEK
