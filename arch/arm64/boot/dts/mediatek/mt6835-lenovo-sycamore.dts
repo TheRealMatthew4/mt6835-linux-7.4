@@ -191,15 +191,12 @@
 		regulators {
 			compatible = "mediatek,mt6377-regulator";
 
-			/*
-			 * UFS VCC. Kept on: the driver cannot switch outputs
-			 * yet, and the root filesystem lives on UFS.
-			 */
+			/* UFS VCC; the UFS driver turns it off in UFS sleep. */
 			mt6377_vemc: vemc {
 				regulator-name = "vemc";
 				regulator-min-microvolt = <3000000>;
 				regulator-max-microvolt = <3000000>;
-				regulator-always-on;
+				regulator-enable-ramp-delay = <680>;
 			};
 		};
 
