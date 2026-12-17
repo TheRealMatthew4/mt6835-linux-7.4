@@ -589,6 +589,12 @@
 			compatible = "mediatek,mt6377-sound";
 			#sound-dai-cells = <1>;
 			vaud28-supply = <&mt6377_vaud28>;
+			/* 3.5 mm jack detection and headset buttons */
+			interrupts-extended = <&pmic 129 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 130 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "accdet", "accdet-eint0";
+			io-channels = <&pmic_adc MT6377_AUXADC_ACCDET>;
+			io-channel-names = "accdet";
 			/* three AC-coupled analog microphones */
 			mediatek,mic-type-0 = <1>;
 			mediatek,mic-type-1 = <1>;
