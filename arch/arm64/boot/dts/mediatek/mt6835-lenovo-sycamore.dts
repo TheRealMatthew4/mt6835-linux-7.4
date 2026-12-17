@@ -79,6 +79,15 @@
 		};
 	};
 
+	backlight: backlight {
+		compatible = "pwm-backlight";
+		/*
+		 * 31.7 kHz: the full 12-bit period on the 130 MHz PWM clock,
+		 * as the vendor kernel uses it.
+		 */
+		pwms = <&disp_pwm 0 31505>;
+	};
+
 	/*
 	 * The 6820 mAh pack reports a 4.52 V charging voltage through the
 	 * fuel gauge. The vendor firmware charges a fresh pack to it and
@@ -167,6 +176,10 @@
 	mediatek,eye-vrt = <6>;
 	mediatek,eye-term = <5>;
 	mediatek,discth = <9>;
+};
+
+&disp_pwm {
+	status = "okay";
 };
 
 /*
