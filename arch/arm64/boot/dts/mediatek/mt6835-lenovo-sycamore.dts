@@ -393,6 +393,8 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&touch_int_pins>;
 		reset-gpios = <&pio 43 GPIO_ACTIVE_LOW>;
+		/* Shares the panel's controller; its reset wipes the firmware. */
+		panel = <&panel>;
 		firmware-name = "himax_boe_fw.bin";
 		touchscreen-size-x = <16000>;
 		touchscreen-size-y = <25600>;
