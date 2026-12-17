@@ -1007,6 +1007,24 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 			goto err_put_subsys_clocks;
 		}
 
+		/*
+		 * Some domains hold hardware state that the bootloader set up
+		 * and that only a power cycle returns to its reset value. Cycle
+		 * such a domain once now, before any consumer uses it, so that
+		 * consumers always start from the same state as after a
+		 * suspend/resume cycle.
+		 */
+		if (MTK_SCPD_CAPS(pd, MTK_SCPD_CYCLE_AT_INIT)) {
+			ret = pd->genpd.power_off(&pd->genpd);
+			if (!ret)
+				ret = pd->genpd.power_on(&pd->genpd);
+			if (ret < 0) {
+				dev_err(scpsys->dev, "%pOF: failed to cycle domain: %d\n",
+					node, ret);
+				goto err_put_subsys_clocks;
+			}
+		}
+
 		if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON))
 			pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
 	}
