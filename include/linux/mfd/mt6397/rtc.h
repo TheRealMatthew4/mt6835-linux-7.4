@@ -70,8 +70,23 @@
 #define MTK_RTC_POLL_DELAY_US  10
 #define MTK_RTC_POLL_TIMEOUT   (jiffies_to_usecs(HZ))
 
+/**
+ * struct mtk_rtc_data - per-PMIC RTC description
+ * @wrtgr:     offset of the write trigger register
+ * @base:      register base of the RTC, for PMICs whose MFD core does not
+ *             provide it as a memory resource
+ * @spmi:      the PMIC is on SPMI, with 8-bit registers: the RTC's 16-bit
+ *             registers are accessed as low/high byte pairs
+ * @read_only: only reading the time is supported
+ * @year_1968: the year register counts from 1968, as the bootloader of
+ *             this PMIC's platforms keeps it (rather than from 1900)
+ */
 struct mtk_rtc_data {
 	u32                     wrtgr;
+	u32                     base;
+	bool                    spmi;
+	bool                    read_only;
+	bool                    year_1968;
 };
 
 struct mt6397_rtc {

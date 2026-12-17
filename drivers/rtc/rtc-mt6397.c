@@ -15,6 +15,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/rtc.h>
+#include <linux/spmi.h>
 #include <linux/mfd/mt6397/rtc.h>
 
 static int mtk_rtc_write_trigger(struct mt6397_rtc *rtc)
@@ -79,6 +80,8 @@ static int __mtk_rtc_read_time(struct mt6397_rtc *rtc,
 	tm->tm_wday = data[RTC_OFFSET_DOW];
 	tm->tm_mon = data[RTC_OFFSET_MTH] & RTC_TC_MTH_MASK;
 	tm->tm_year = data[RTC_OFFSET_YEAR];
+	if (rtc->data->year_1968)
+		tm->tm_year += 68;
 
 	ret = regmap_read(rtc->regmap, rtc->addr_base + RTC_TC_SEC, sec);
 exit:
@@ -121,6 +124,8 @@ static int mtk_rtc_set_time(struct device *dev, struct rtc_time *tm)
 	data[RTC_OFFSET_DOW] = tm->tm_wday;
 	data[RTC_OFFSET_MTH] = tm->tm_mon;
 	data[RTC_OFFSET_YEAR] = tm->tm_year;
+	if (rtc->data->year_1968)
+		data[RTC_OFFSET_YEAR] -= 68;
 
 	mutex_lock(&rtc->lock);
 	ret = regmap_bulk_write(rtc->regmap, rtc->addr_base + RTC_TC_SEC,
@@ -167,6 +172,8 @@ static int mtk_rtc_read_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	tm->tm_mday = data[RTC_OFFSET_DOM] & RTC_AL_DOM_MASK;
 	tm->tm_mon = data[RTC_OFFSET_MTH] & RTC_AL_MTH_MASK;
 	tm->tm_year = data[RTC_OFFSET_YEAR] & RTC_AL_YEA_MASK;
+	if (rtc->data->year_1968)
+		tm->tm_year += 68;
 
 	tm->tm_mon--;
 
@@ -202,7 +209,8 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	data[RTC_OFFSET_MTH] = ((data[RTC_OFFSET_MTH] & ~(RTC_AL_MTH_MASK)) |
 				(tm->tm_mon & RTC_AL_MTH_MASK));
 	data[RTC_OFFSET_YEAR] = ((data[RTC_OFFSET_YEAR] & ~(RTC_AL_YEA_MASK)) |
-				(tm->tm_year & RTC_AL_YEA_MASK));
+				((tm->tm_year - (rtc->data->year_1968 ? 68 : 0)) &
+				 RTC_AL_YEA_MASK));
 
 	if (alm->enabled) {
 		ret = regmap_bulk_write(rtc->regmap,
@@ -244,6 +252,56 @@ static const struct rtc_class_ops mtk_rtc_ops = {
 	.read_alarm = mtk_rtc_read_alarm,
 	.set_alarm  = mtk_rtc_set_alarm,
 };
+
+static const struct rtc_class_ops mtk_rtc_ro_ops = {
+	.read_time  = mtk_rtc_read_time,
+};
+
+/*
+ * On SPMI PMICs the registers are 8 bits wide; each 16-bit RTC register is
+ * a low/high byte pair, read and written together in one transfer.
+ */
+static const struct regmap_config mtk_rtc_spmi_regmap_config = {
+	.name = "rtc",
+	.reg_bits = 16,
+	.val_bits = 16,
+	.reg_stride = 2,
+	.val_format_endian = REGMAP_ENDIAN_LITTLE,
+	.use_single_read = true,
+	.use_single_write = true,
+	.max_register = 0xffff,
+	.fast_io = true,
+};
+
+/*
+ * The 16-bit regmap lives on a device of its own for the PMIC's slave ID:
+ * on the PMIC's device it would shadow the PMIC's 8-bit regmap for the
+ * other functions, which look it up with dev_get_regmap().
+ */
+static int mtk_rtc_init_spmi_regmap(struct device *dev, struct mt6397_rtc *rtc)
+{
+	struct spmi_subdevice *sub_sdev;
+	struct spmi_device *sparent;
+	struct regmap *regmap;
+
+	if (!IS_ENABLED(CONFIG_SPMI))
+		return -ENODEV;
+
+	sparent = spmi_get_parent_spmi_device(dev);
+	if (!sparent)
+		return -ENODEV;
+
+	sub_sdev = devm_spmi_subdevice_alloc_and_add(dev, sparent);
+	if (IS_ERR(sub_sdev))
+		return PTR_ERR(sub_sdev);
+
+	regmap = devm_regmap_init_spmi_ext(&sub_sdev->sdev, &mtk_rtc_spmi_regmap_config);
+	if (IS_ERR(regmap))
+		return PTR_ERR(regmap);
+
+	rtc->regmap = regmap;
+	return 0;
+}
 
 /*
  * The spare byte of each of these registers, in the order a board addresses
@@ -337,18 +395,31 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	if (!rtc)
 		return -ENOMEM;
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
-	if (!res)
-		return -EINVAL;
-	rtc->addr_base = res->start;
-
 	rtc->data = of_device_get_match_data(&pdev->dev);
 
-	rtc->irq = platform_get_irq(pdev, 0);
-	if (rtc->irq < 0)
-		return rtc->irq;
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+	if (res)
+		rtc->addr_base = res->start;
+	else if (rtc->data->base)
+		rtc->addr_base = rtc->data->base;
+	else
+		return -EINVAL;
 
-	rtc->regmap = mt6397_chip->regmap;
+	if (rtc->data->read_only) {
+		rtc->irq = -ENXIO;
+	} else {
+		rtc->irq = platform_get_irq(pdev, 0);
+		if (rtc->irq < 0)
+			return rtc->irq;
+	}
+
+	if (rtc->data->spmi) {
+		ret = mtk_rtc_init_spmi_regmap(&pdev->dev, rtc);
+		if (ret)
+			return ret;
+	} else {
+		rtc->regmap = mt6397_chip->regmap;
+	}
 	mutex_init(&rtc->lock);
 
 	platform_set_drvdata(pdev, rtc);
@@ -357,28 +428,42 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	if (IS_ERR(rtc->rtc_dev))
 		return PTR_ERR(rtc->rtc_dev);
 
-	ret = devm_request_threaded_irq(&pdev->dev, rtc->irq, NULL,
-					mtk_rtc_irq_handler_thread,
-					IRQF_ONESHOT | IRQF_TRIGGER_HIGH,
-					"mt6397-rtc", rtc);
+	if (rtc->data->read_only) {
+		rtc->rtc_dev->ops = &mtk_rtc_ro_ops;
+		clear_bit(RTC_FEATURE_ALARM, rtc->rtc_dev->features);
+		clear_bit(RTC_FEATURE_UPDATE_INTERRUPT, rtc->rtc_dev->features);
+	} else {
+		ret = devm_request_threaded_irq(&pdev->dev, rtc->irq, NULL,
+						mtk_rtc_irq_handler_thread,
+						IRQF_ONESHOT | IRQF_TRIGGER_HIGH,
+						"mt6397-rtc", rtc);
+		if (ret) {
+			dev_err(&pdev->dev, "Failed to request alarm IRQ: %d: %d\n",
+				rtc->irq, ret);
+			return ret;
+		}
 
-	if (ret) {
-		dev_err(&pdev->dev, "Failed to request alarm IRQ: %d: %d\n",
-			rtc->irq, ret);
-		return ret;
+		device_init_wakeup(&pdev->dev, true);
+		rtc->rtc_dev->ops = &mtk_rtc_ops;
 	}
-
-	device_init_wakeup(&pdev->dev, true);
-
-	rtc->rtc_dev->ops = &mtk_rtc_ops;
-	rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
-	rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
-	rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
-	rtc->rtc_dev->set_start_time = true;
+	if (rtc->data->year_1968) {
+		/* 7-bit year register: 1968 to 2095 */
+		rtc->rtc_dev->range_min = mktime64(1968, 1, 1, 0, 0, 0);
+		rtc->rtc_dev->range_max = mktime64(2095, 12, 31, 23, 59, 59);
+	} else {
+		rtc->rtc_dev->range_min = RTC_TIMESTAMP_BEGIN_1900;
+		rtc->rtc_dev->range_max = mktime64(2027, 12, 31, 23, 59, 59);
+		rtc->rtc_dev->start_secs = mktime64(1968, 1, 2, 0, 0, 0);
+		rtc->rtc_dev->set_start_time = true;
+	}
 
 	ret = devm_rtc_register_device(rtc->rtc_dev);
 	if (ret)
 		return ret;
+
+	/* The spare bytes can only be written through the full interface. */
+	if (rtc->data->read_only)
+		return 0;
 
 	nvmem_cfg.priv = rtc;
 
@@ -418,10 +503,25 @@ static const struct mtk_rtc_data mt6397_rtc_data = {
 	.wrtgr = RTC_WRTGR_MT6397,
 };
 
+/*
+ * MT6377: the MT6358 register layout at 0x588 on SPMI, with the year
+ * counted from 1968 as the platform's bootloader keeps it. Writes need the
+ * PMIC's RTC clocks ungated around the write trigger, which is not
+ * implemented yet, so the time can only be read.
+ */
+static const struct mtk_rtc_data mt6377_rtc_data = {
+	.wrtgr = RTC_WRTGR_MT6358,
+	.base = 0x588,
+	.spmi = true,
+	.read_only = true,
+	.year_1968 = true,
+};
+
 static const struct of_device_id mt6397_rtc_of_match[] = {
 	{ .compatible = "mediatek,mt6323-rtc", .data = &mt6397_rtc_data },
 	{ .compatible = "mediatek,mt6357-rtc", .data = &mt6358_rtc_data },
 	{ .compatible = "mediatek,mt6358-rtc", .data = &mt6358_rtc_data },
+	{ .compatible = "mediatek,mt6377-rtc", .data = &mt6377_rtc_data },
 	{ .compatible = "mediatek,mt6397-rtc", .data = &mt6397_rtc_data },
 	{ }
 };
@@ -441,3 +541,4 @@ module_platform_driver(mtk_rtc_driver);
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("Tianping Fang <tianping.fang@mediatek.com>");
 MODULE_DESCRIPTION("RTC Driver for MediaTek MT6397 PMIC");
+MODULE_IMPORT_NS("SPMI");

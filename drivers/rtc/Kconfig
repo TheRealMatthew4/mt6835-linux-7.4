@@ -1974,8 +1974,10 @@ config RTC_DRV_MT2712
 
 config RTC_DRV_MT6397
 	tristate "MediaTek PMIC based RTC"
-	depends on MFD_MT6397 || COMPILE_TEST
+	depends on MFD_MT6397 || MFD_MT6377 || COMPILE_TEST
+	depends on SPMI || !SPMI
 	select IRQ_DOMAIN
+	select REGMAP_SPMI if SPMI
 	help
 	  This selects the MediaTek(R) RTC driver. RTC is part of MediaTek
 	  MT6397 PMIC. You should enable MT6397 PMIC MFD before select
