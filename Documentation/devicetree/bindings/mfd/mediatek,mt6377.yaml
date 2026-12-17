@@ -28,6 +28,10 @@ properties:
   "#size-cells":
     const: 0
 
+  regulators:
+    type: object
+    $ref: /schemas/regulator/mediatek,mt6377-regulator.yaml#
+
 required:
   - compatible
   - reg
@@ -47,5 +51,14 @@ examples:
             reg = <0x4 SPMI_USID>;
             #address-cells = <1>;
             #size-cells = <0>;
+
+            regulators {
+                compatible = "mediatek,mt6377-regulator";
+
+                vemc {
+                    regulator-min-microvolt = <3000000>;
+                    regulator-max-microvolt = <3000000>;
+                };
+            };
         };
     };

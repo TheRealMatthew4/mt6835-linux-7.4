@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/regulator/mediatek,mt6377-regulator.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek MT6377 PMIC regulators
+
+maintainers:
+  - Haipeng Lin <jimmie.lin@gmail.com>
+
+description:
+  The MT6377 PMIC provides eight bucks (vbuck1-6, vs1, vs2), a buck for the
+  RF power amplifier (vpa), four SRAM LDOs and further LDOs. Each output is
+  described by a child node named after it.
+
+properties:
+  compatible:
+    const: mediatek,mt6377-regulator
+
+patternProperties:
+  "^v(buck[1-6]|s[12]|pa|sram-(md|proc1|proc2|others)|a12|aud18|aud28|aux18|bif28|cn33-[12]|cn18|rfck|bbck|xo22|m18|efuse|emc|ufs|io18|rf18|rf12|rf09|rfva12|rfio18|mch|mc|usb|ibr|io28|fp|tp)$":
+    type: object
+    $ref: regulator.yaml#
+    unevaluatedProperties: false
+
+required:
+  - compatible
+
+additionalProperties: false
