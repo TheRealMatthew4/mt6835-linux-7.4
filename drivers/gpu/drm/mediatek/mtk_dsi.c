@@ -1191,6 +1191,14 @@ static int mtk_dsi_poweron(struct mtk_dsi *dsi)
 		       dsi->regs + data->reg_adv[DSI_SHADOW_DEBUG]);
 
 	mtk_dsi_reset_engine(dsi);
+	/*
+	 * Start in command mode: a bootloader may leave the controller
+	 * streaming video, and the engine reset keeps the mode register.
+	 * Commands sent before the stream starts would otherwise wait for
+	 * the end of a video frame that never comes.
+	 */
+	mtk_dsi_stop(dsi);
+	mtk_dsi_set_cmd_mode(dsi);
 	mtk_dsi_phy_timconfig(dsi);
 
 	/* Setup HW FIFO if DSI supports QoS Anti-Latency buffers */
