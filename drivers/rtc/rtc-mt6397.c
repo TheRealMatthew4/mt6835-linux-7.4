@@ -92,9 +92,11 @@ static irqreturn_t mtk_rtc_irq_handler_thread(int irq, void *data)
 		rtc_update_irq(rtc->rtc_dev, 1, RTC_IRQF | RTC_AF);
 		irqen = irqsta & ~RTC_IRQ_EN_AL;
 		mutex_lock(&rtc->lock);
+		mtk_rtc_clk_ungate(rtc);
 		if (regmap_write(rtc->regmap, rtc->addr_base + RTC_IRQ_EN,
 				 irqen) == 0)
 			mtk_rtc_write_trigger(rtc);
+		mtk_rtc_clk_restore(rtc);
 		mutex_unlock(&rtc->lock);
 
 		return IRQ_HANDLED;
@@ -237,6 +239,7 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	tm->tm_mon++;
 
 	mutex_lock(&rtc->lock);
+	mtk_rtc_clk_ungate(rtc);
 	ret = regmap_bulk_read(rtc->regmap, rtc->addr_base + RTC_AL_SEC,
 			       data, RTC_OFFSET_COUNT);
 	if (ret < 0)
@@ -286,6 +289,7 @@ static int mtk_rtc_set_alarm(struct device *dev, struct rtc_wkalrm *alm)
 	 */
 	ret = mtk_rtc_write_trigger(rtc);
 exit:
+	mtk_rtc_clk_restore(rtc);
 	mutex_unlock(&rtc->lock);
 	return ret;
 }
@@ -295,11 +299,6 @@ static const struct rtc_class_ops mtk_rtc_ops = {
 	.set_time   = mtk_rtc_set_time,
 	.read_alarm = mtk_rtc_read_alarm,
 	.set_alarm  = mtk_rtc_set_alarm,
-};
-
-static const struct rtc_class_ops mtk_rtc_time_ops = {
-	.read_time  = mtk_rtc_read_time,
-	.set_time   = mtk_rtc_set_time,
 };
 
 /*
@@ -397,6 +396,7 @@ static int mtk_rtc_nvram_write(void *priv, unsigned int offset, void *val,
 		return -EINVAL;
 
 	mutex_lock(&rtc->lock);
+	mtk_rtc_clk_ungate(rtc);
 
 	while (bytes--) {
 		ret = regmap_update_bits(rtc->regmap,
@@ -415,6 +415,7 @@ static int mtk_rtc_nvram_write(void *priv, unsigned int offset, void *val,
 	 */
 	ret = mtk_rtc_write_trigger(rtc);
 out:
+	mtk_rtc_clk_restore(rtc);
 	mutex_unlock(&rtc->lock);
 
 	return ret;
@@ -450,13 +451,9 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	else
 		return -EINVAL;
 
-	if (rtc->data->time_only) {
-		rtc->irq = -ENXIO;
-	} else {
-		rtc->irq = platform_get_irq(pdev, 0);
-		if (rtc->irq < 0)
-			return rtc->irq;
-	}
+	rtc->irq = platform_get_irq(pdev, 0);
+	if (rtc->irq < 0)
+		return rtc->irq;
 
 	if (rtc->data->spmi) {
 		ret = mtk_rtc_init_spmi_regmap(&pdev->dev, rtc);
@@ -479,24 +476,18 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	if (IS_ERR(rtc->rtc_dev))
 		return PTR_ERR(rtc->rtc_dev);
 
-	if (rtc->data->time_only) {
-		rtc->rtc_dev->ops = &mtk_rtc_time_ops;
-		clear_bit(RTC_FEATURE_ALARM, rtc->rtc_dev->features);
-		clear_bit(RTC_FEATURE_UPDATE_INTERRUPT, rtc->rtc_dev->features);
-	} else {
-		ret = devm_request_threaded_irq(&pdev->dev, rtc->irq, NULL,
-						mtk_rtc_irq_handler_thread,
-						IRQF_ONESHOT | IRQF_TRIGGER_HIGH,
-						"mt6397-rtc", rtc);
-		if (ret) {
-			dev_err(&pdev->dev, "Failed to request alarm IRQ: %d: %d\n",
-				rtc->irq, ret);
-			return ret;
-		}
-
-		device_init_wakeup(&pdev->dev, true);
-		rtc->rtc_dev->ops = &mtk_rtc_ops;
+	ret = devm_request_threaded_irq(&pdev->dev, rtc->irq, NULL,
+					mtk_rtc_irq_handler_thread,
+					IRQF_ONESHOT | IRQF_TRIGGER_HIGH,
+					"mt6397-rtc", rtc);
+	if (ret) {
+		dev_err(&pdev->dev, "Failed to request alarm IRQ: %d: %d\n",
+			rtc->irq, ret);
+		return ret;
 	}
+
+	device_init_wakeup(&pdev->dev, true);
+	rtc->rtc_dev->ops = &mtk_rtc_ops;
 	if (rtc->data->year_1968) {
 		/* 7-bit year register: 1968 to 2095 */
 		rtc->rtc_dev->range_min = mktime64(1968, 1, 1, 0, 0, 0);
@@ -512,8 +503,7 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	/* The spare bytes can only be written through the full interface. */
-	if (rtc->data->time_only)
+	if (rtc->data->no_spare)
 		return 0;
 
 	nvmem_cfg.priv = rtc;
@@ -557,14 +547,15 @@ static const struct mtk_rtc_data mt6397_rtc_data = {
 /*
  * MT6377: the MT6358 register layout at 0x588 on SPMI, with the year
  * counted from 1968 as the platform's bootloader keeps it. Writes need the
- * PMIC's RTC clocks ungated around the write trigger, which is not
- * implemented yet, so the time can only be read.
+ * PMIC's RTC clocks ungated around the write trigger. The platform's
+ * bootloader and fuel gauge keep their own data in the high bytes of the
+ * alarm registers, so none of them is offered as spare storage.
  */
 static const struct mtk_rtc_data mt6377_rtc_data = {
 	.wrtgr = RTC_WRTGR_MT6358,
 	.base = 0x588,
 	.spmi = true,
-	.time_only = true,
+	.no_spare = true,
 	.year_1968 = true,
 	/* SCK_TOP_CKPDN_CON0_L and its set/clear registers */
 	.ckpdn = 0x514,

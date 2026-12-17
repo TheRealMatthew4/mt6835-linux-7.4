@@ -77,8 +77,8 @@
  *             provide it as a memory resource
  * @spmi:      the PMIC is on SPMI, with 8-bit registers: the RTC's 16-bit
  *             registers are accessed as low/high byte pairs
- * @time_only: only reading and setting the time are supported (no alarm,
- *             update interrupt or spare bytes)
+ * @no_spare:  the high bytes of the alarm registers are not free for use as
+ *             spare storage, so no nvmem device is registered for them
  * @year_1968: the year register counts from 1968, as the bootloader of
  *             this PMIC's platforms keeps it (rather than from 1900)
  * @ckpdn:     PMIC clock gate register (1 = gated), for PMICs whose RTC
@@ -92,7 +92,7 @@ struct mtk_rtc_data {
 	u32                     wrtgr;
 	u32                     base;
 	bool                    spmi;
-	bool                    time_only;
+	bool                    no_spare;
 	bool                    year_1968;
 	u32                     ckpdn;
 	u32                     ckpdn_set;
