@@ -360,6 +360,14 @@ config COMMON_CLK_MT6835_MFGCFG
 	  This driver supports the MediaTek MT6835 mfgcfg clock gate, the
 	  GPU core clock.
 
+config COMMON_CLK_MT6835_MMINFRA
+	tristate "Clock driver for MediaTek MT6835 mminfra_config"
+	depends on COMMON_CLK_MT6835
+	default COMMON_CLK_MT6835
+	help
+	  This driver supports the MediaTek MT6835 multimedia infrastructure
+	  clock gates, used by the SMI common and the GCE.
+
 config COMMON_CLK_MT6835_MMSYS
 	tristate "Clock driver for MediaTek MT6835 mmsys"
 	depends on COMMON_CLK_MT6835
