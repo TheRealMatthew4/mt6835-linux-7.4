@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/input/touchscreen/himax,hx83102j.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Himax HX83102J touch controller
+
+maintainers:
+  - Haipeng Lin <jimmie.lin@gmail.com>
+
+description:
+  The touch part of the HX83102J touch and display driver IC, on SPI. Its
+  touch MCU has no flash, so the host loads the firmware after every
+  power-up. The display part is described by himax,hx83102.yaml; as the
+  two share the chip's reset, the touchscreen refers to the panel.
+
+allOf:
+  - $ref: touchscreen.yaml#
+  - $ref: /schemas/spi/spi-peripheral-props.yaml#
+
+properties:
+  compatible:
+    const: himax,hx83102j
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  reset-gpios:
+    maxItems: 1
+
+  firmware-name:
+    maxItems: 1
+    description: Name of the touch firmware file to load into the MCU.
+
+  panel: true
+  spi-cpha: true
+  spi-cpol: true
+  spi-max-frequency: true
+  touchscreen-inverted-x: true
+  touchscreen-inverted-y: true
+  touchscreen-size-x: true
+  touchscreen-size-y: true
+  touchscreen-swapped-x-y: true
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - reset-gpios
+  - firmware-name
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    spi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        touchscreen@0 {
+            compatible = "himax,hx83102j";
+            reg = <0>;
+            spi-max-frequency = <10000000>;
+            spi-cpol;
+            spi-cpha;
+            interrupts-extended = <&pio 9 IRQ_TYPE_EDGE_FALLING>;
+            reset-gpios = <&pio 43 GPIO_ACTIVE_LOW>;
+            panel = <&panel>;
+            firmware-name = "himax_boe_fw.bin";
+            touchscreen-size-x = <16000>;
+            touchscreen-size-y = <25600>;
+        };
+    };
