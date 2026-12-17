@@ -43,6 +43,16 @@ struct snd_soc_component;
 #define RG_ZCD13M_CK_PDN_SFT			5
 #define RG_AUDIF_CK_PDN_SFT			2
 #define RG_AUD_CK_PDN_SFT			1
+#define RG_ACCDET_CK_PDN			BIT(0)
+
+/* Audio top: resets */
+#define MT6377_AUD_TOP_RST_CON0			0x2319
+#define RG_ACCDET_RST				BIT(1)
+
+/* Audio top: interrupt status, write 1 to clear */
+#define MT6377_AUD_TOP_INT_STATUS0		0x2323
+#define RG_INT_STATUS_ACCDET_EINT0		BIT(2)
+#define RG_INT_STATUS_ACCDET			BIT(1)
 
 /* Audio digital */
 #define MT6377_AFE_UL_DL_CON0			0x2388
@@ -193,11 +203,40 @@ struct snd_soc_component;
 #define MICBIAS_DCSW_ECM_SINGLE			0x1
 
 #define MT6377_AUDENC_ANA_CON19			0x251b
+#define RG_AUDMICBIAS1VREF_SFT			4
+#define RG_AUDMICBIAS1VREF_MASK_SFT		GENMASK(6, 4)
 #define RG_AUDMICBIAS1LOWPEN			BIT(2)
 #define RG_AUDPWDBMICBIAS1_SFT			0
 
 #define MT6377_AUDENC_ANA_CON20			0x251c
 #define RG_AUDMICBIAS1DCSW1PEN			BIT(0)
+
+/* Accessory detection analog front end */
+#define MT6377_AUDENC_ANA_CON21			0x251d
+#define RG_AUDACCDETVIN1PULLLOW			BIT(2)
+#define RG_AUDACCDETMICBIAS1PULLLOW		BIT(1)
+#define RG_AUDACCDETMICBIAS0PULLLOW		BIT(0)
+
+#define MT6377_AUDENC_ANA_CON22			0x251e
+#define RG_EINT0HIRENB				BIT(4)
+#define RG_EINT0CONFIGACCDET			BIT(3)
+
+#define MT6377_AUDENC_ANA_CON23			0x251f
+#define RG_EINTCOMPVTH_SFT			4
+#define RG_EINTCOMPVTH_MASK_SFT			GENMASK(7, 4)
+
+#define MT6377_AUDENC_ANA_CON24			0x2520
+#define RG_ANALOGFDEN				BIT(4)
+
+#define MT6377_AUDENC_ANA_CON25			0x2521
+#define RG_EINT0EN				BIT(2)
+
+/* RG_ACCDETSPARE, low and high byte */
+#define MT6377_AUDENC_ANA_CON31			0x2527
+#define RG_ACCDETSPARE_EINT_CUR_MASK_SFT	GENMASK(1, 0)
+#define MT6377_AUDENC_ANA_CON32			0x2528
+#define RG_ACCDETSPARE_ACC_MODE_MASK_SFT	GENMASK(4, 3)
+#define RG_ACCDETSPARE_ESD_SW			BIT(0)
 
 /* Audio decoder (downlink) analog */
 #define MT6377_AUDDEC_ANA_CON0			0x2588
@@ -362,6 +401,79 @@ struct snd_soc_component;
 #define DL_GAIN_0DB				8
 #define DL_GAIN_N_10DB				18
 #define DL_GAIN_N_40DB				0x1f
+
+/*
+ * Accessory detection (ACCDET). 16-bit quantities are split over two
+ * consecutive registers, low byte first.
+ */
+#define MT6377_ACCDET_CON2			0x268a
+#define ACCDET_EINT0_INVERTER_SW_EN		BIT(6)
+#define ACCDET_SEQ_INIT				BIT(1)
+#define ACCDET_SW_EN				BIT(0)
+
+#define MT6377_ACCDET_CON3			0x268b
+#define ACCDET_EINT_M_DETECT_EN			BIT(4)
+#define ACCDET_EINT0_M_SW_EN			BIT(2)
+
+/* clock gating of the analog blocks by the detection PWM */
+#define MT6377_ACCDET_CON4			0x268c
+#define ACCDET_EINT_CTURBO_PWM_EN		BIT(6)
+#define ACCDET_EINT_CMPMEN_PWM_EN		BIT(5)
+#define ACCDET_MBIAS_PWM_EN			BIT(2)
+#define ACCDET_VTH_PWM_EN			BIT(1)
+#define ACCDET_CMP_PWM_EN			BIT(0)
+
+#define MT6377_ACCDET_PWM_WIDTH			0x268e	/* CON6, CON7 */
+#define MT6377_ACCDET_PWM_THRESH		0x2690	/* CON8, CON9 */
+#define MT6377_ACCDET_CON10			0x2692	/* rise delay 7:0 */
+#define MT6377_ACCDET_CON11			0x2693
+#define ACCDET_FALL_DELAY			BIT(7)
+#define ACCDET_RISE_DELAY_H_MASK_SFT		GENMASK(6, 0)
+
+#define MT6377_ACCDET_CON12			0x2694
+#define ACCDET_EINT_CMPMEN_PWM_WIDTH_SFT	4
+#define ACCDET_EINT_CMPMEN_PWM_THRESH_SFT	0
+
+#define MT6377_ACCDET_DEBOUNCE0			0x2697	/* CON15, CON16 */
+#define MT6377_ACCDET_DEBOUNCE1			0x2699	/* CON17, CON18 */
+#define MT6377_ACCDET_DEBOUNCE3			0x269d	/* CON21, CON22 */
+#define MT6377_ACCDET_AUXADC_TIME_DIG		0x269f	/* CON23, CON24 */
+
+#define MT6377_ACCDET_CON27			0x26a3
+#define ACCDET_EINT_DEBOUNCE1_MASK_SFT		GENMASK(7, 4)
+#define ACCDET_EINT_DEBOUNCE0_MASK_SFT		GENMASK(3, 0)
+#define MT6377_ACCDET_CON28			0x26a4
+#define ACCDET_EINT_DEBOUNCE3_MASK_SFT		GENMASK(7, 4)
+#define MT6377_ACCDET_CON29			0x26a5
+#define ACCDET_EINT_INVERTER_DEBOUNCE_MASK_SFT	GENMASK(3, 0)
+
+#define MT6377_ACCDET_CON33			0x26a9
+#define ACCDET_EINT1_IRQ			BIT(3)
+#define ACCDET_EINT0_IRQ			BIT(2)
+#define ACCDET_IRQ				BIT(0)
+
+#define MT6377_ACCDET_CON34			0x26aa
+#define ACCDET_EINT0_IRQ_CLR			BIT(2)
+#define ACCDET_IRQ_CLR				BIT(0)
+
+/* "stable" overrides of the EINT0 analog enable signals */
+#define MT6377_ACCDET_CON35			0x26ab
+#define ACCDET_EINT0_CEN_STABLE			BIT(5)
+#define ACCDET_EINT0_CMPMEN_STABLE		BIT(3)
+#define ACCDET_EINT0_CMPEN_STABLE		BIT(2)
+#define ACCDET_EINT0_EN_STABLE			BIT(1)
+#define ACCDET_DA_STABLE			BIT(0)
+
+#define MT6377_ACCDET_CON38			0x26ae
+#define ACCDET_EINT_HWMODE_EN			BIT(0)
+
+/* debounced comparator outputs A and B */
+#define MT6377_ACCDET_CON46			0x26b6
+#define ACCDET_MEM_IN_MASK_SFT			GENMASK(7, 6)
+
+/* debounced EINT0 state */
+#define MT6377_ACCDET_CON48			0x26b8
+#define ACCDET_EINT0_MEM_IN_MASK_SFT		GENMASK(7, 6)
 
 enum {
 	MT6377_MTKAIF_PROTOCOL_1 = 0,

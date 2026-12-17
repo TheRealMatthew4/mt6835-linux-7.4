@@ -2904,10 +2904,12 @@ config SND_SOC_MT6359_ACCDET
 config SND_SOC_MT6377
 	tristate "MediaTek MT6377 Codec"
 	depends on MFD_MT6377 || COMPILE_TEST
+	depends on IIO
 	help
 	  Enable support for the audio codec of the MediaTek MT6377 PMIC,
 	  used with MT6835 SoCs. It provides headphone, receiver and
-	  line-out outputs and analog and digital microphone inputs.
+	  line-out outputs, analog and digital microphone inputs, and
+	  headset jack and button detection.
 
 config SND_SOC_MT6660
 	tristate "Mediatek MT6660 Speaker Amplifier"
