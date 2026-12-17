@@ -12,6 +12,49 @@ maintainers:
 
 allOf:
   - $ref: usb-drd.yaml
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: mediatek,mt6835-mtu3
+    then:
+      description:
+        MT6835 has no separate MCU and DMA bus clocks.
+      properties:
+        clocks:
+          minItems: 1
+          items:
+            - description: Controller clock used by normal mode
+            - description: Reference clock used by low power mode etc
+            - description: DRD controller clock
+            - description: Frame count clock
+        clock-names:
+          minItems: 1
+          items:
+            - const: sys_ck  # required, others are optional
+            - const: ref_ck
+            - const: xhci_ck
+            - const: frmcnt_ck
+    else:
+      properties:
+        clocks:
+          minItems: 1
+          items:
+            - description: Controller clock used by normal mode
+            - description: Reference clock used by low power mode etc
+            - description: Mcu bus clock for register access
+            - description: DMA bus clock for data transfer
+            - description: DRD controller clock
+            - description: Frame count clock
+        clock-names:
+          minItems: 1
+          items:
+            - const: sys_ck  # required, others are optional
+            - const: ref_ck
+            - const: mcu_ck
+            - const: dma_ck
+            - const: xhci_ck
+            - const: frmcnt_ck
 
 description: |
   The DRD controller has a glue layer IPPC (IP Port Control), and its host is
@@ -63,23 +106,11 @@ properties:
 
   clocks:
     minItems: 1
-    items:
-      - description: Controller clock used by normal mode
-      - description: Reference clock used by low power mode etc
-      - description: Mcu bus clock for register access
-      - description: DMA bus clock for data transfer
-      - description: DRD controller clock
-      - description: Frame count clock
+    maxItems: 6
 
   clock-names:
     minItems: 1
-    items:
-      - const: sys_ck  # required, others are optional
-      - const: ref_ck
-      - const: mcu_ck
-      - const: dma_ck
-      - const: xhci_ck
-      - const: frmcnt_ck
+    maxItems: 6
 
   phys:
     description:
