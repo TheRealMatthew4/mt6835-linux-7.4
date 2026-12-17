@@ -417,19 +417,29 @@ static int mtk_crtc_ddp_hw_init(struct mtk_crtc *mtk_crtc)
 		    comp->id == DDP_COMPONENT_DSC1)
 			if (!comp_dsc)
 				comp_dsc = comp;
+	}
+
+	/*
+	 * Setup the DSC if present, with the config coming from DSI, before
+	 * any component starts: a DSC started unconfigured runs in bypass
+	 * (or, after a previous stop, with a cleared control register), and
+	 * a panel that receives a malformed compressed stream may not
+	 * recover until it is initialised again.
+	 */
+	if (comp_dsc && comp_dsi) {
+		dsc_cfg = mtk_dsi_get_dsc_config(comp_dsi->dev);
+		if (dsc_cfg)
+			mtk_ddp_comp_dsc_setup(comp_dsc, dsc_cfg);
+	}
+
+	for (i = 0; i < mtk_crtc->ddp_comp_nr; i++) {
+		struct mtk_ddp_comp *comp = mtk_crtc->ddp_comp[i];
 
 		if (i == 1)
 			mtk_ddp_comp_bgclr_in_on(comp);
 
 		mtk_ddp_comp_config(comp, width, height, vrefresh, bpc, NULL);
 		mtk_ddp_comp_start(comp);
-	}
-
-	/* Setup the DSC if present, with the config coming from DSI */
-	if (comp_dsc && comp_dsi) {
-		dsc_cfg = mtk_dsi_get_dsc_config(comp_dsi->dev);
-		if (dsc_cfg)
-			mtk_ddp_comp_dsc_setup(comp_dsc, dsc_cfg);
 	}
 
 	/* Initially configure all planes */
