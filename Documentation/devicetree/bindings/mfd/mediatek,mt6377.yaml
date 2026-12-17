@@ -31,12 +31,6 @@ properties:
   "#interrupt-cells":
     const: 2
 
-  "#address-cells":
-    const: 1
-
-  "#size-cells":
-    const: 0
-
   adc:
     type: object
     $ref: /schemas/iio/adc/mediatek,mt6359-auxadc.yaml#
@@ -112,8 +106,6 @@ examples:
             interrupts = <0x4 0 IRQ_TYPE_LEVEL_HIGH>;
             interrupt-controller;
             #interrupt-cells = <2>;
-            #address-cells = <1>;
-            #size-cells = <0>;
 
             adc {
                 compatible = "mediatek,mt6377-auxadc";
