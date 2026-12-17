@@ -28,6 +28,11 @@ properties:
   "#size-cells":
     const: 0
 
+  adc:
+    type: object
+    $ref: /schemas/iio/adc/mediatek,mt6359-auxadc.yaml#
+    unevaluatedProperties: false
+
   regulators:
     type: object
     $ref: /schemas/regulator/mediatek,mt6377-regulator.yaml#
@@ -51,6 +56,11 @@ examples:
             reg = <0x4 SPMI_USID>;
             #address-cells = <1>;
             #size-cells = <0>;
+
+            adc {
+                compatible = "mediatek,mt6377-auxadc";
+                #io-channel-cells = <1>;
+            };
 
             regulators {
                 compatible = "mediatek,mt6377-regulator";
