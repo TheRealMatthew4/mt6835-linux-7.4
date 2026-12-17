@@ -904,9 +904,14 @@ static const struct mtk_mux top_muxes[] = {
 	MUX_CLR_SET_UPD_FLAGS(CLK_TOP_EMI_624_SEL, "emi_624_sel", emi_624_parents,
 		0x0f0, 0x0f4, 0x0f8, 0, 1,
 		0x008, 25, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL),
+	/*
+	 * Glitch-free: switches only while both parents run. The GPU stays on
+	 * mfgpll; rate changes retune the PLL instead of re-parenting.
+	 */
 	MUX_CLR_SET_UPD_FLAGS(CLK_TOP_MFG_PLL_SEL, "mfg_pll_sel", mfg_pll_parents,
 		0x120, 0x124, 0x128, 16, 1,
-		0, -1, CLK_SET_RATE_PARENT),
+		0, -1, CLK_SET_RATE_PARENT | CLK_OPS_PARENT_ENABLE |
+		CLK_SET_RATE_NO_REPARENT),
 };
 
 static const struct mtk_composite top_composites[] = {
@@ -944,6 +949,32 @@ static const struct mtk_composite top_composites[] = {
 		 0x338, 8, 16),
 };
 
+/*
+ * The GPU runs from mfgpll through mfg_pll_sel. While mfgpll relocks to a
+ * new rate, park the mux on the GPU reference clock (parent 0), as
+ * MediaTek's GPU driver does.
+ */
+static int clk_mt6835_reg_mfg_mux_notifier(struct device *dev, struct clk *clk)
+{
+	struct mtk_mux_nb *mfg_mux_nb;
+	int i;
+
+	mfg_mux_nb = devm_kzalloc(dev, sizeof(*mfg_mux_nb), GFP_KERNEL);
+	if (!mfg_mux_nb)
+		return -ENOMEM;
+
+	for (i = 0; i < ARRAY_SIZE(top_muxes); i++)
+		if (top_muxes[i].id == CLK_TOP_MFG_PLL_SEL)
+			break;
+	if (i == ARRAY_SIZE(top_muxes))
+		return -EINVAL;
+
+	mfg_mux_nb->ops = top_muxes[i].ops;
+	mfg_mux_nb->bypass_index = 0;
+
+	return devm_mtk_clk_mux_notifier_register(dev, clk, mfg_mux_nb);
+}
+
 static const struct mtk_clk_desc topck_desc = {
 	.factor_clks = top_divs,
 	.num_factor_clks = ARRAY_SIZE(top_divs),
@@ -952,6 +983,8 @@ static const struct mtk_clk_desc topck_desc = {
 	.composite_clks = top_composites,
 	.num_composite_clks = ARRAY_SIZE(top_composites),
 	.clk_lock = &mt6835_topckgen_lock,
+	.clk_notifier_func = clk_mt6835_reg_mfg_mux_notifier,
+	.mfg_clk_idx = CLK_TOP_MFG_PLL_SEL,
 };
 
 static const struct of_device_id of_match_clk_mt6835_topckgen[] = {
