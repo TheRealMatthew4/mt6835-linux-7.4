@@ -1003,6 +1003,14 @@ config REGULATOR_MT6370
 	  This driver supports the control for DisplayBias voltages and one
 	  general purpose LDO which is commonly used to drive the vibrator.
 
+config REGULATOR_MT6377
+	tristate "MediaTek MT6377 PMIC"
+	depends on MFD_MT6377
+	help
+	  Say y here to select this option to enable the regulators of the
+	  MediaTek MT6377 PMIC.
+	  This driver supports reading back the state of its bucks and LDOs.
+
 config REGULATOR_MT6380
 	tristate "MediaTek MT6380 PMIC"
 	depends on MTK_PMIC_WRAP
