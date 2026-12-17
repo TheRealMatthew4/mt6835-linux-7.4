@@ -80,16 +80,19 @@
 	};
 
 	/*
-	 * The charging limits are the bootloader's charging program, which
-	 * the charger keeps under mainline (its watchdog is off): they are
-	 * more conservative than the cell's ratings, which are not known.
+	 * The 6820 mAh pack reports a 4.52 V charging voltage through the
+	 * fuel gauge. The vendor firmware charges a fresh pack to it and
+	 * lowers it after 150 and 1020 charge cycles, which is not done here.
+	 * The charge current is the vendor's for ordinary chargers on this
+	 * single charger; it has no temperature-dependent limits here.
 	 */
 	battery: battery {
 		compatible = "simple-battery";
-		constant-charge-current-max-microamp = <480000>;
-		constant-charge-voltage-max-microvolt = <4208000>;
-		precharge-current-microamp = <360000>;
-		charge-term-current-microamp = <180000>;
+		charge-full-design-microamp-hours = <6820000>;
+		constant-charge-current-max-microamp = <1400000>;
+		constant-charge-voltage-max-microvolt = <4520000>;
+		precharge-current-microamp = <180000>;
+		charge-term-current-microamp = <700000>;
 	};
 
 	/* 8 GiB; the bootloader rewrites this from the DRAM it detected. */
@@ -195,8 +198,8 @@
 	charger@6b {
 		compatible = "southchip,sc89601d", "ti,bq25601";
 		reg = <0x6b>;
+		/* The input current limit comes from input source detection */
 		input-voltage-limit-microvolt = <4500000>;
-		input-current-limit-microamp = <1000000>;
 		monitored-battery = <&battery>;
 		/* A 256 us low pulse on each status change or fault */
 		interrupts-extended = <&pio 3 IRQ_TYPE_EDGE_FALLING>;
