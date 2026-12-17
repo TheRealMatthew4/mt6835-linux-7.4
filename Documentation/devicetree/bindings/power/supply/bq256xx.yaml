@@ -58,7 +58,8 @@ properties:
 
   input-current-limit-microamp:
     description: |
-       Maximum input current limit in µA with a 100000 µA step
+       Maximum input current limit in µA with a 100000 µA step. If absent,
+       the limit the charger sets from its input source detection is kept.
     minimum: 100000
     maximum: 3200000
 
