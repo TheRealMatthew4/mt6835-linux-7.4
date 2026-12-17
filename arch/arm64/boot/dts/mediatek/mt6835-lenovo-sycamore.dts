@@ -160,6 +160,17 @@
 	};
 };
 
+&spmi {
+	status = "okay";
+
+	pmic@4 {
+		compatible = "mediatek,mt6377";
+		reg = <0x4 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+};
+
 &ufshci {
 	/* The link comes up with one lane in each direction. */
 	lanes-per-direction = <1>;
