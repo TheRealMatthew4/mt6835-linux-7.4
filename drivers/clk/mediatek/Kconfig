@@ -349,8 +349,8 @@ config COMMON_CLK_MT6835
 	help
 	  This driver supports MediaTek MT6835 basic clocks: the PLLs
 	  (apmixedsys), the clock generators (topckgen, vlpckgen), the
-	  infracfg_ao and pericfg_ao clock gates and the I2C bus clock gates
-	  (imp_iic_wrap).
+	  infracfg_ao and pericfg_ao clock gates, the I2C bus clock gates
+	  (imp_iic_wrap) and the UFS host resets (ufscfg).
 
 config COMMON_CLK_MT6835_MFGCFG
 	tristate "Clock driver for MediaTek MT6835 mfgcfg"
