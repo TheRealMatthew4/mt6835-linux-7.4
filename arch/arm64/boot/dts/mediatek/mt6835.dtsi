@@ -5,6 +5,7 @@
  * Copyright (c) 2026 Haipeng Lin <jimmie.lin@gmail.com>
  */
 
+#include <dt-bindings/clock/mediatek,mt6835-clock.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/phy/phy.h>
@@ -29,6 +30,21 @@
 		clock-div = <2>;
 		clock-mult = <1>;
 		clock-output-names = "clk13m";
+	};
+
+	clk32k: oscillator-32k {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <32768>;
+		clock-output-names = "clk32k";
+	};
+
+	/* On-chip oscillator, calibrated by the bootloader. */
+	ulposc: oscillator-ulposc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <260000000>;
+		clock-output-names = "ulposc";
 	};
 
 	cpus {
@@ -412,17 +428,37 @@
 			};
 		};
 
-		/*
-		 * The controller's clocks (pericfg_ao USB gates and their
-		 * topckgen parents) have no driver yet. The bootloader leaves
-		 * them running, so the node lists none for now; the driver
-		 * treats every clock as optional.
-		 */
+		topckgen: clock-controller@10000000 {
+			compatible = "mediatek,mt6835-topckgen", "syscon";
+			reg = <0 0x10000000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		infracfg_ao: clock-controller@10001000 {
+			compatible = "mediatek,mt6835-infracfg-ao", "syscon";
+			reg = <0 0x10001000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		apmixedsys: clock-controller@1000c000 {
+			compatible = "mediatek,mt6835-apmixedsys", "syscon";
+			reg = <0 0x1000c000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		pericfg_ao: clock-controller@11036000 {
+			compatible = "mediatek,mt6835-pericfg-ao", "syscon";
+			reg = <0 0x11036000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
 		ssusb: usb@11201000 {
 			compatible = "mediatek,mt6835-mtu3", "mediatek,mtu3";
 			reg = <0 0x11201000 0 0x2e00>, <0 0x11203e00 0 0x100>;
 			reg-names = "mac", "ippc";
 			interrupts = <GIC_SPI 384 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&pericfg_ao CLK_PERAO_USB_SYS>, <&clk26m>;
+			clock-names = "sys_ck", "ref_ck";
 			phys = <&u2port0 PHY_TYPE_USB2>;
 			maximum-speed = "high-speed";
 			/* VBUS is not routed to the controller. */
@@ -456,6 +492,12 @@
 			reg = <0 0x1c011000 0 0x1000>;
 			interrupts = <GIC_SPI 249 IRQ_TYPE_LEVEL_HIGH 0>;
 			clocks = <&clk13m>;
+		};
+
+		vlpckgen: clock-controller@1c013000 {
+			compatible = "mediatek,mt6835-vlpckgen", "syscon";
+			reg = <0 0x1c013000 0 0x1000>;
+			#clock-cells = <1>;
 		};
 	};
 };
