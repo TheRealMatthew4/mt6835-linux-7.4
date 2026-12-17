@@ -499,10 +499,15 @@ static int aw_dev_parse_dev_type(struct aw_device *aw_dev,
 		    (aw_dev->i2c->addr == cfg_dde[i].dev_addr) &&
 		    (cfg_dde[i].type == AW88395_DEV_TYPE_ID) &&
 		    (cfg_dde[i].data_type != ACF_SEC_TYPE_MONITOR)) {
+			/*
+			 * Vendor tools also emit profiles beyond the named
+			 * set (such as an "Off" register list). The driver
+			 * powers the amplifier down by itself, so skip them.
+			 */
 			if (cfg_dde[i].dev_profile >= AW88395_PROFILE_MAX) {
-				dev_err(aw_dev->dev, "dev_profile [%d] overflow",
-							cfg_dde[i].dev_profile);
-				return -EINVAL;
+				dev_dbg(aw_dev->dev, "skipping unknown profile %d\n",
+					cfg_dde[i].dev_profile);
+				continue;
 			}
 			aw_dev->prof_data_type = cfg_dde[i].data_type;
 			ret = aw_dev_parse_data_by_sec_type(aw_dev, prof_hdr, &cfg_dde[i],
@@ -535,10 +540,15 @@ static int aw_dev_parse_dev_default_type(struct aw_device *aw_dev,
 		if ((aw_dev->channel == cfg_dde[i].dev_index) &&
 		    (cfg_dde[i].type == AW88395_DEV_DEFAULT_TYPE_ID) &&
 		    (cfg_dde[i].data_type != ACF_SEC_TYPE_MONITOR)) {
+			/*
+			 * Vendor tools also emit profiles beyond the named
+			 * set (such as an "Off" register list). The driver
+			 * powers the amplifier down by itself, so skip them.
+			 */
 			if (cfg_dde[i].dev_profile >= AW88395_PROFILE_MAX) {
-				dev_err(aw_dev->dev, "dev_profile [%d] overflow",
+				dev_dbg(aw_dev->dev, "skipping unknown profile %d\n",
 					cfg_dde[i].dev_profile);
-				return -EINVAL;
+				continue;
 			}
 			aw_dev->prof_data_type = cfg_dde[i].data_type;
 			ret = aw_dev_parse_data_by_sec_type(aw_dev, prof_hdr, &cfg_dde[i],
