@@ -48,6 +48,20 @@
 		};
 	};
 
+	/*
+	 * Lenovo's LK bootloader checks the device's sales region before a
+	 * normal boot and powers the tablet off when /product_region is
+	 * missing. With a charger attached it restarts into its charging mode
+	 * instead, which skips the check, so the failure only shows when
+	 * booting on battery. The values are the ones the stock DT carries on
+	 * this tablet.
+	 */
+	product_region {
+		country = "TMO";
+		province = "TMO";
+		city = "TMO";
+	};
+
 	chosen {
 	};
 
