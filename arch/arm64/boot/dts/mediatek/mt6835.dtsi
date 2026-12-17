@@ -640,10 +640,23 @@
 			thermal-sensors = <&lvts_ap MT6835_AP_GPU0>;
 
 			trips {
+				gpu0_alert: trip-alert {
+					temperature = <85000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
 				trip-crit {
 					temperature = <100000>;
 					hysteresis = <2000>;
 					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&gpu0_alert>;
+					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -654,10 +667,23 @@
 			thermal-sensors = <&lvts_ap MT6835_AP_GPU1>;
 
 			trips {
+				gpu1_alert: trip-alert {
+					temperature = <85000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
 				trip-crit {
 					temperature = <100000>;
 					hysteresis = <2000>;
 					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&gpu1_alert>;
+					cooling-device = <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -1173,6 +1199,30 @@
 			#clock-cells = <1>;
 		};
 
+		gpu: gpu@13000000 {
+			compatible = "mediatek,mt6835-mali", "mediatek,mt8370-mali",
+				     "arm,mali-valhall-jm";
+			reg = <0 0x13000000 0 0x4000>;
+			clocks = <&mfgcfg CLK_MFGCFG_BG3D>;
+			interrupts = <GIC_SPI 271 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 270 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 269 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 272 IRQ_TYPE_LEVEL_HIGH 0>;
+			interrupt-names = "job", "mmu", "gpu", "event";
+			power-domains = <&spm MT6835_POWER_DOMAIN_MFG2>,
+					<&spm MT6835_POWER_DOMAIN_MFG3>;
+			power-domain-names = "core0", "core1";
+			#cooling-cells = <2>;
+			status = "disabled";
+		};
+
+		mfgcfg: clock-controller@13fbf000 {
+			compatible = "mediatek,mt6835-mfgcfg";
+			reg = <0 0x13fbf000 0 0x1000>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_MFG1>;
+			#clock-cells = <1>;
+		};
+
 		cam_sub1_bus: syscon@1a00c000 {
 			compatible = "mediatek,mt6835-cam-sub1-bus", "syscon";
 			reg = <0 0x1a00c000 0 0x1000>;
@@ -1295,14 +1345,24 @@
 					};
 				};
 
-				power-domain@MT6835_POWER_DOMAIN_MFG0_DORMANT {
+				mfg0: power-domain@MT6835_POWER_DOMAIN_MFG0_DORMANT {
 					reg = <MT6835_POWER_DOMAIN_MFG0_DORMANT>;
 					#address-cells = <1>;
 					#size-cells = <0>;
 					#power-domain-cells = <1>;
 
+					/*
+					 * The GPU clock (mfg_pll_sel, from mfgpll or the
+					 * reference clock) must run whenever MFG1 is on:
+					 * without it, reading the mfgcfg registers aborts.
+					 * The reference clock must run too, so the GPU mux
+					 * can switch and park on it.
+					 */
 					power-domain@MT6835_POWER_DOMAIN_MFG1 {
 						reg = <MT6835_POWER_DOMAIN_MFG1>;
+						clocks = <&topckgen CLK_TOP_MFG_REF_SEL>,
+							 <&topckgen CLK_TOP_MFG_PLL_SEL>;
+						clock-names = "mfg", "alt";
 						#address-cells = <1>;
 						#size-cells = <0>;
 						#power-domain-cells = <1>;
