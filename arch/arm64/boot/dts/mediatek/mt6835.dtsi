@@ -11,6 +11,7 @@
 #include <dt-bindings/phy/phy.h>
 #include <dt-bindings/power/mediatek,mt6835-power.h>
 #include <dt-bindings/reset/ti-syscon.h>
+#include <dt-bindings/spmi/spmi.h>
 #include <dt-bindings/thermal/mediatek,lvts-thermal.h>
 #include <dt-bindings/thermal/thermal.h>
 
@@ -1331,6 +1332,30 @@
 			compatible = "mediatek,mt6835-vlpckgen", "syscon";
 			reg = <0 0x1c013000 0 0x1000>;
 			#clock-cells = <1>;
+		};
+
+		/*
+		 * The PMIF and SPMI master have no clock gates of their own;
+		 * they run from the always-on VLP muxes, which stand in for
+		 * the three clocks the controller binding requires. Slave
+		 * interrupt requests arrive on EINT 209, which has no pin.
+		 */
+		spmi: spmi@1c804000 {
+			compatible = "mediatek,mt6835-spmi";
+			reg = <0 0x1c804000 0 0x900>,
+			      <0 0x1c801000 0 0x100>;
+			reg-names = "pmif", "spmimst";
+			clocks = <&vlpckgen CLK_VLP_CK_PWRAP_ULPOSC_SEL>,
+				 <&vlpckgen CLK_VLP_CK_PWRAP_ULPOSC_SEL>,
+				 <&vlpckgen CLK_VLP_CK_SPMI_P_MST_SEL>;
+			clock-names = "pmif_sys_ck", "pmif_tmr_ck", "spmimst_clk_mux";
+			interrupts-extended = <&pio 209 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "rcs";
+			interrupt-controller;
+			#interrupt-cells = <3>;
+			#address-cells = <2>;
+			#size-cells = <0>;
+			status = "disabled";
 		};
 
 	};
