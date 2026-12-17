@@ -79,6 +79,19 @@
 		};
 	};
 
+	/*
+	 * The charging limits are the bootloader's charging program, which
+	 * the charger keeps under mainline (its watchdog is off): they are
+	 * more conservative than the cell's ratings, which are not known.
+	 */
+	battery: battery {
+		compatible = "simple-battery";
+		constant-charge-current-max-microamp = <480000>;
+		constant-charge-voltage-max-microvolt = <4208000>;
+		precharge-current-microamp = <360000>;
+		charge-term-current-microamp = <180000>;
+	};
+
 	/* 8 GiB; the bootloader rewrites this from the DRAM it detected. */
 	memory@40000000 {
 		device_type = "memory";
@@ -173,6 +186,18 @@
 	fuel-gauge@55 {
 		compatible = "mitsumi,mm8013";
 		reg = <0x55>;
+	};
+
+	/*
+	 * The main charger; a second SC89601D on i2c0, which the bootloader
+	 * leaves with charging disabled, is not described.
+	 */
+	charger@6b {
+		compatible = "southchip,sc89601d", "ti,bq25601";
+		reg = <0x6b>;
+		input-voltage-limit-microvolt = <4500000>;
+		input-current-limit-microamp = <1000000>;
+		monitored-battery = <&battery>;
 	};
 };
 
