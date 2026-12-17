@@ -399,6 +399,19 @@ void mtk_dsc_start(struct device *dev)
 
 	val = readl(disp_dsc->reg + DISP_REG_DSC_CON);
 
+	/*
+	 * Stopping the encoder does not reset its internal state, and while
+	 * the power domain stays on that state carries over to the next
+	 * start: once corrupted, every later frame is garbled. Reset the
+	 * encoder before starting it, unless it is already running (as
+	 * handed over by the bootloader).
+	 */
+	if (!(val & DSC_EN)) {
+		writel(val | DSC_SW_RESET, disp_dsc->reg + DISP_REG_DSC_CON);
+		readl(disp_dsc->reg + DISP_REG_DSC_CON);
+		writel(val & ~DSC_SW_RESET, disp_dsc->reg + DISP_REG_DSC_CON);
+	}
+
 	/* If no DSC or config not done, stop the HW temporarily and set bypass mode */
 	if (!disp_dsc->dsc_config_done) {
 		val &= ~DSC_EN;
