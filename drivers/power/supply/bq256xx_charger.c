@@ -1758,7 +1758,6 @@ static int bq256xx_parse_dt(struct bq256xx_device *bq,
 
 static int bq256xx_probe(struct i2c_client *client)
 {
-	const struct i2c_device_id *id = i2c_client_get_device_id(client);
 	struct device *dev = &client->dev;
 	struct bq256xx_device *bq;
 	struct power_supply_config psy_cfg = { };
@@ -1775,7 +1774,7 @@ static int bq256xx_probe(struct i2c_client *client)
 
 	mutex_init(&bq->lock);
 
-	strscpy(bq->model_name, id->name, sizeof(bq->model_name));
+	strscpy(bq->model_name, client->name, sizeof(bq->model_name));
 
 	bq->regmap = devm_regmap_init_i2c(client,
 					bq->chip_info->bq256xx_regmap_config);
