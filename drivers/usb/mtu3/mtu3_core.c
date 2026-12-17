@@ -350,6 +350,35 @@ void mtu3_dev_on_off(struct mtu3 *mtu, int is_on)
 		usb_speed_string(mtu->speed), is_on ? "+" : "-");
 }
 
+/*
+ * On controllers without a VBUS input, the device MAC never sees VBUS and so
+ * never leaves the unattached state. Force VBUS on while the device side runs
+ * (and take the USB2 port out of OTG selection, which would otherwise follow
+ * the absent ID/VBUS signals); hand it back when the device side stops and
+ * across system suspend, as the IP does not enter its sleep state while VBUS
+ * is forced on.
+ */
+static void mtu3_force_vbus(struct mtu3 *mtu, bool on)
+{
+	struct ssusb_mtk *ssusb = mtu->ssusb;
+
+	if (!ssusb->force_vbus)
+		return;
+
+	if (on) {
+		mtu3_clrbits(mtu->ippc_base, SSUSB_U2_CTRL(0),
+			     SSUSB_U2_PORT_OTG_SEL);
+		mtu3_setbits(mtu->mac_base, U3D_MISC_CTRL,
+			     VBUS_FRC_EN | VBUS_ON);
+	} else {
+		mtu3_clrbits(mtu->mac_base, U3D_MISC_CTRL,
+			     VBUS_FRC_EN | VBUS_ON);
+		if (ssusb->dr_mode == USB_DR_MODE_OTG)
+			mtu3_setbits(mtu->ippc_base, SSUSB_U2_CTRL(0),
+				     SSUSB_U2_PORT_OTG_SEL);
+	}
+}
+
 void mtu3_start(struct mtu3 *mtu)
 {
 	void __iomem *mbase = mtu->mac_base;
@@ -359,6 +388,7 @@ void mtu3_start(struct mtu3 *mtu)
 
 	mtu3_dev_power_on(mtu);
 	mtu3_csr_init(mtu);
+	mtu3_force_vbus(mtu, true);
 	mtu3_set_speed(mtu, mtu->speed);
 
 	/* Initialize the default interrupts */
@@ -378,6 +408,7 @@ void mtu3_stop(struct mtu3 *mtu)
 	if (mtu->softconnect)
 		mtu3_dev_on_off(mtu, 0);
 
+	mtu3_force_vbus(mtu, false);
 	mtu->is_active = 0;
 	mtu3_dev_power_down(mtu);
 }
@@ -1043,6 +1074,9 @@ int ssusb_gadget_suspend(struct ssusb_mtk *ssusb, pm_message_t msg)
 	if (mtu->softconnect && !PMSG_IS_AUTO(msg))
 		mtu3_dev_on_off(mtu, 0);
 
+	if (mtu->is_active && !PMSG_IS_AUTO(msg))
+		mtu3_force_vbus(mtu, false);
+
 	mtu3_dev_suspend(mtu);
 	synchronize_irq(mtu->irq);
 
@@ -1057,6 +1091,9 @@ int ssusb_gadget_resume(struct ssusb_mtk *ssusb, pm_message_t msg)
 		return 0;
 
 	mtu3_dev_resume(mtu);
+
+	if (mtu->is_active && !PMSG_IS_AUTO(msg))
+		mtu3_force_vbus(mtu, true);
 
 	/* Restore soft connect for system resume */
 	if (mtu->softconnect && !PMSG_IS_AUTO(msg))
