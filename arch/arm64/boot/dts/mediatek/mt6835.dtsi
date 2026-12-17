@@ -889,6 +889,17 @@
 			#thermal-sensor-cells = <1>;
 		};
 
+		disp_pwm: pwm@1100e000 {
+			compatible = "mediatek,mt6835-disp-pwm";
+			reg = <0 0x1100e000 0 0x1000>;
+			interrupts = <GIC_SPI 471 IRQ_TYPE_LEVEL_HIGH 0>;
+			#pwm-cells = <2>;
+			clocks = <&pericfg_ao CLK_PERAO_DISP_PWM0>,
+				 <&topckgen CLK_TOP_DISP_PWM_SEL>;
+			clock-names = "main", "mm";
+			status = "disabled";
+		};
+
 		pericfg_ao: clock-controller@11036000 {
 			compatible = "mediatek,mt6835-pericfg-ao", "syscon";
 			reg = <0 0x11036000 0 0x1000>;
