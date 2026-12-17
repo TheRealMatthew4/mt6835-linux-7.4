@@ -252,6 +252,22 @@
 			bias-pull-up;
 		};
 	};
+
+	spi3_pins: spi3-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO68__FUNC_SPI3_CLK>,
+				 <PINMUX_GPIO69__FUNC_SPI3_CSB>,
+				 <PINMUX_GPIO70__FUNC_SPI3_MO>,
+				 <PINMUX_GPIO71__FUNC_SPI3_MI>;
+		};
+	};
+};
+
+/* The touch controller of the HX83102J touch and display driver chip */
+&spi3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi3_pins>;
+	status = "okay";
 };
 
 &spmi {
