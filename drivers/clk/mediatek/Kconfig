@@ -348,8 +348,9 @@ config COMMON_CLK_MT6835
 	default ARCH_MEDIATEK
 	help
 	  This driver supports MediaTek MT6835 basic clocks: the PLLs
-	  (apmixedsys), the clock generators (topckgen, vlpckgen) and the
-	  infracfg_ao and pericfg_ao clock gates.
+	  (apmixedsys), the clock generators (topckgen, vlpckgen), the
+	  infracfg_ao and pericfg_ao clock gates and the I2C bus clock gates
+	  (imp_iic_wrap).
 
 config COMMON_CLK_MT6797
 	bool "Clock driver for MediaTek MT6797"
