@@ -12,10 +12,14 @@ maintainers:
 
 properties:
   compatible:
-    enum:
-      - mediatek,mt8183-ufshci
-      - mediatek,mt8192-ufshci
-      - mediatek,mt8195-ufshci
+    oneOf:
+      - enum:
+          - mediatek,mt8183-ufshci
+          - mediatek,mt8192-ufshci
+          - mediatek,mt8195-ufshci
+      - items:
+          - const: mediatek,mt6835-ufshci
+          - const: mediatek,mt8183-ufshci
 
   clocks:
     minItems: 1
@@ -28,8 +32,20 @@ properties:
   phys:
     maxItems: 1
 
+  power-domains:
+    maxItems: 1
+
   reg:
     maxItems: 1
+
+  resets:
+    maxItems: 3
+
+  reset-names:
+    items:
+      - const: unipro_rst
+      - const: crypto_rst
+      - const: hci_rst
 
   vcc-supply: true
 
@@ -41,7 +57,6 @@ required:
   - compatible
   - clocks
   - clock-names
-  - phys
   - reg
   - vcc-supply
 
@@ -70,7 +85,42 @@ allOf:
             - const: unipro_mp_bclk
             - const: ufs_tx_symbol
             - const: ufs_mem_sub
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: mediatek,mt6835-ufshci
+    then:
+      properties:
+        clocks:
+          minItems: 2
+          maxItems: 2
+        clock-names:
+          items:
+            - const: ufs
+            - const: ufs_aes
+      required:
+        - power-domains
+        - resets
+        - reset-names
     else:
+      required:
+        - phys
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - mediatek,mt8183-ufshci
+              - mediatek,mt8192-ufshci
+      not:
+        properties:
+          compatible:
+            contains:
+              const: mediatek,mt6835-ufshci
+    then:
       properties:
         clocks:
           maxItems: 1
