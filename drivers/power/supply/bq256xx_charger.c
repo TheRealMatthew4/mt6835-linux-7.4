@@ -1817,11 +1817,22 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 		bq->init_data.vbatreg_max =
 				bq->chip_info->bq256xx_max_vbatreg;
 	} else {
+		/* Both properties are optional in a battery description */
+		if (bat_info->constant_charge_current_max_ua < 0)
+			bat_info->constant_charge_current_max_ua =
+				bq->chip_info->bq256xx_def_ichg;
+
+		if (bat_info->constant_charge_voltage_max_uv < 0)
+			bat_info->constant_charge_voltage_max_uv =
+				bq->chip_info->bq256xx_def_vbatreg;
+
 		bq->init_data.ichg_max =
-			bat_info->constant_charge_current_max_ua;
+			min(bat_info->constant_charge_current_max_ua,
+			    bq->chip_info->bq256xx_max_ichg);
 
 		bq->init_data.vbatreg_max =
-			bat_info->constant_charge_voltage_max_uv;
+			min(bat_info->constant_charge_voltage_max_uv,
+			    bq->chip_info->bq256xx_max_vbatreg);
 	}
 
 	ret = bq->chip_info->bq256xx_set_vindpm(bq, bq->init_data.vindpm);
@@ -1836,7 +1847,7 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 	}
 
 	ret = bq->chip_info->bq256xx_set_ichg(bq,
-				bq->chip_info->bq256xx_def_ichg);
+				bat_info->constant_charge_current_max_ua);
 	if (ret)
 		return ret;
 
@@ -1846,7 +1857,7 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 		return ret;
 
 	ret = bq->chip_info->bq256xx_set_vbatreg(bq,
-				bq->chip_info->bq256xx_def_vbatreg);
+				bat_info->constant_charge_voltage_max_uv);
 	if (ret)
 		return ret;
 
