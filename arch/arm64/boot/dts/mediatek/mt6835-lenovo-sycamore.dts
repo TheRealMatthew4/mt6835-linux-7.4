@@ -71,6 +71,7 @@
 			height = <2560>;
 			stride = <(1600 * 4)>;
 			format = "a8r8g8b8";
+			power-domains = <&spm MT6835_POWER_DOMAIN_DISP>;
 		};
 	};
 
