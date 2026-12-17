@@ -77,6 +77,19 @@
 	};
 
 	/*
+	 * Vibration motor, switched by GPIO170: driving it high runs the motor
+	 * even with VIBR off. The vendor firmware also turns the MT6377 VIBR
+	 * LDO on while vibrating, which is kept as the supply.
+	 */
+	vibrator {
+		compatible = "gpio-vibrator";
+		enable-gpios = <&pio 170 GPIO_ACTIVE_HIGH>;
+		vcc-supply = <&mt6377_vibr>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&vibrator_pins>;
+	};
+
+	/*
 	 * The 6820 mAh pack reports a 4.52 V charging voltage through the
 	 * fuel gauge. The vendor firmware charges a fresh pack to it and
 	 * lowers it after 150 and 1020 charge cycles, which is not done here.
@@ -341,6 +354,13 @@
 			input-enable;
 		};
 	};
+	vibrator_pins: vibrator-pins {
+		pins-en {
+			pinmux = <PINMUX_GPIO170__FUNC_GPIO170>;
+			output-low;
+		};
+	};
+
 
 	spi3_pins: spi3-pins {
 		pins-bus {
@@ -501,6 +521,14 @@
 				regulator-name = "vcn33_2";
 				regulator-min-microvolt = <2800000>;
 				regulator-max-microvolt = <3300000>;
+			};
+
+			/* The vibrator's supply, at the vendor's 2.8 V. */
+			mt6377_vibr: vibr {
+				regulator-name = "vibr";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-enable-ramp-delay = <200>;
 			};
 		};
 
