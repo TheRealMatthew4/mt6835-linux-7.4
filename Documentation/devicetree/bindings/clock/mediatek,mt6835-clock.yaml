@@ -19,7 +19,10 @@ description: |
 
   The imp_iic_wrap blocks provide the clock gates of the I2C buses, one block
   per group of buses. mfgcfg provides the GPU core clock gate; its registers
-  are only reachable while the GPU's top power domain is on.
+  are only reachable while the GPU's top power domain is on. mminfra_config
+  provides the clock gates of the multimedia infrastructure (the SMI common
+  and the GCE); its registers are only reachable while the MM_INFRA power
+  domain is on.
 
   The clock IDs are defined in
   <dt-bindings/clock/mediatek,mt6835-clock.h>.
@@ -32,6 +35,7 @@ properties:
       - mediatek,mt6835-imp-iic-wrap-s
       - mediatek,mt6835-imp-iic-wrap-ws
       - mediatek,mt6835-mfgcfg
+      - mediatek,mt6835-mminfra-config
 
   reg:
     maxItems: 1
@@ -51,7 +55,9 @@ allOf:
   - if:
       properties:
         compatible:
-          const: mediatek,mt6835-mfgcfg
+          enum:
+            - mediatek,mt6835-mfgcfg
+            - mediatek,mt6835-mminfra-config
     then:
       required:
         - power-domains
