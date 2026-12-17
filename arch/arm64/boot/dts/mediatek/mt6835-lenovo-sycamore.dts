@@ -22,7 +22,9 @@
 
 	aliases {
 		i2c0 = &i2c0;
+		i2c1 = &i2c1;
 		i2c3 = &i2c3;
+		i2c9 = &i2c9;
 	};
 
 	/*
@@ -216,6 +218,18 @@
 	status = "okay";
 };
 
+/*
+ * i2c1 and i2c9 share their pins with two of the SCP's I2C buses, which carry
+ * the sensors in the vendor firmware. Nothing starts the SCP here, so the
+ * pins are handed to the application processor's controllers instead.
+ */
+&i2c1 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1_pins>;
+	status = "okay";
+};
+
 &i2c3 {
 	clock-frequency = <400000>;
 	pinctrl-names = "default";
@@ -267,6 +281,13 @@
 	};
 };
 
+&i2c9 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c9_pins>;
+	status = "okay";
+};
+
 &mipi_tx0 {
 	/* The bootloader's drive setting. */
 	drive-strength-microamp = <5600>;
@@ -290,10 +311,26 @@
 		};
 	};
 
+	i2c1_pins: i2c1-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO129__FUNC_SCL1>,
+				 <PINMUX_GPIO130__FUNC_SDA1>;
+			bias-pull-up;
+		};
+	};
+
 	i2c3_pins: i2c3-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO133__FUNC_SCL3>,
 				 <PINMUX_GPIO134__FUNC_SDA3>;
+			bias-pull-up;
+		};
+	};
+
+	i2c9_pins: i2c9-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO145__FUNC_SCL9>,
+				 <PINMUX_GPIO146__FUNC_SDA9>;
 			bias-pull-up;
 		};
 	};
