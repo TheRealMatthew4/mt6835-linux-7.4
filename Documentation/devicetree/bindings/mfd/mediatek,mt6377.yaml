@@ -84,6 +84,10 @@ properties:
       compatible:
         const: mediatek,mt6377-rtc
 
+      interrupts:
+        maxItems: 1
+        description: The alarm interrupt.
+
     required:
       - compatible
 
@@ -143,6 +147,7 @@ examples:
 
             rtc {
                 compatible = "mediatek,mt6377-rtc";
+                interrupts = <96 IRQ_TYPE_LEVEL_HIGH>;
             };
         };
     };
