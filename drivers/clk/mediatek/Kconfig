@@ -368,6 +368,15 @@ config COMMON_CLK_MT6835_MMINFRA
 	  This driver supports the MediaTek MT6835 multimedia infrastructure
 	  clock gates, used by the SMI common and the GCE.
 
+config COMMON_CLK_MT6835_MDPSYS
+	tristate "Clock driver for MediaTek MT6835 mdpsys"
+	depends on COMMON_CLK_MT6835
+	default COMMON_CLK_MT6835
+	help
+	  This driver supports the MediaTek MT6835 multimedia data path
+	  clock gates, among them the SMI gate the DISP power domain needs
+	  for its bus protection.
+
 config COMMON_CLK_MT6835_MMSYS
 	tristate "Clock driver for MediaTek MT6835 mmsys"
 	depends on COMMON_CLK_MT6835
