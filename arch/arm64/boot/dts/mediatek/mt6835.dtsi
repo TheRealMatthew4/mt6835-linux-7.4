@@ -1101,6 +1101,33 @@
 			status = "disabled";
 		};
 
+		/*
+		 * The eMMC host. Booting from UFS, the bootloader sets the first
+		 * "mediatek,mt6835-mmc" node it finds to disabled, assuming it is
+		 * this one, so this node has to stay ahead of mmc1.
+		 */
+		mmc0: mmc@11230000 {
+			compatible = "mediatek,mt6835-mmc", "mediatek,mt8183-mmc";
+			reg = <0 0x11230000 0 0x10000>, <0 0x11e70000 0 0x1000>;
+			interrupts = <GIC_SPI 387 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&topckgen CLK_TOP_MSDC50_0_SEL>,
+				 <&pericfg_ao CLK_PERAO_MSDC0_HCLK>,
+				 <&pericfg_ao CLK_PERAO_MSDC0_SRC>;
+			clock-names = "source", "hclk", "source_cg";
+			status = "disabled";
+		};
+
+		mmc1: mmc@11240000 {
+			compatible = "mediatek,mt6835-mmc", "mediatek,mt8183-mmc";
+			reg = <0 0x11240000 0 0x1000>, <0 0x11e80000 0 0x1000>;
+			interrupts = <GIC_SPI 388 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&topckgen CLK_TOP_MSDC30_1_SEL>,
+				 <&pericfg_ao CLK_PERAO_MSDC1_HCLK>,
+				 <&pericfg_ao CLK_PERAO_MSDC1_SRC>;
+			clock-names = "source", "hclk", "source_cg";
+			status = "disabled";
+		};
+
 		imp_iic_wrap_c: clock-controller@11282000 {
 			compatible = "mediatek,mt6835-imp-iic-wrap-c";
 			reg = <0 0x11282000 0 0x1000>;
