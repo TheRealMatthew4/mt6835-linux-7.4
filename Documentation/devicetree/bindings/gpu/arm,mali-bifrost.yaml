@@ -42,6 +42,10 @@ properties:
           - const: mediatek,mt8192-mali
           - const: arm,mali-valhall-jm # Mali Valhall GPU model/revision is fully discoverable
       - items:
+          - const: mediatek,mt6835-mali
+          - const: mediatek,mt8370-mali
+          - const: arm,mali-valhall-jm
+      - items:
           - enum:
               - allwinner,sun55i-a523-mali
               - mediatek,mt8188-mali
