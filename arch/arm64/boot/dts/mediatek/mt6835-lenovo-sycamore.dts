@@ -198,10 +198,22 @@
 		input-voltage-limit-microvolt = <4500000>;
 		input-current-limit-microamp = <1000000>;
 		monitored-battery = <&battery>;
+		/* A 256 us low pulse on each status change or fault */
+		interrupts-extended = <&pio 3 IRQ_TYPE_EDGE_FALLING>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&charger_int_pins>;
 	};
 };
 
 &pio {
+	charger_int_pins: charger-int-pins {
+		pins-int {
+			pinmux = <PINMUX_GPIO3__FUNC_GPIO3>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
 	i2c0_pins: i2c0-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO127__FUNC_SCL0>,
