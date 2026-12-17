@@ -22,6 +22,14 @@ properties:
   reg:
     maxItems: 1
 
+  interrupts:
+    maxItems: 1
+
+  interrupt-controller: true
+
+  "#interrupt-cells":
+    const: 2
+
   "#address-cells":
     const: 1
 
@@ -31,6 +39,11 @@ properties:
   adc:
     type: object
     $ref: /schemas/iio/adc/mediatek,mt6359-auxadc.yaml#
+    unevaluatedProperties: false
+
+  keys:
+    type: object
+    $ref: /schemas/input/mediatek,pmic-keys.yaml#
     unevaluatedProperties: false
 
   regulators:
@@ -59,6 +72,7 @@ additionalProperties: false
 
 examples:
   - |
+    #include <dt-bindings/interrupt-controller/irq.h>
     #include <dt-bindings/spmi/spmi.h>
 
     spmi {
@@ -68,6 +82,9 @@ examples:
         pmic@4 {
             compatible = "mediatek,mt6377";
             reg = <0x4 SPMI_USID>;
+            interrupts = <0x4 0 IRQ_TYPE_LEVEL_HIGH>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
             #address-cells = <1>;
             #size-cells = <0>;
 

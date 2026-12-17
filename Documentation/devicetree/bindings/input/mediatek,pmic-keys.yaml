@@ -31,11 +31,27 @@ properties:
           - mediatek,mt6357-keys
           - mediatek,mt6358-keys
           - mediatek,mt6359-keys
+          - mediatek,mt6377-keys
           - mediatek,mt6397-keys
       - items:
           - enum:
               - mediatek,mt6365-keys
           - const: mediatek,mt6359-keys
+
+  interrupts:
+    minItems: 2
+    maxItems: 4
+    description:
+      Key press and release interrupts, for PMICs whose core does not
+      pass them to the keys device itself (MT6377).
+
+  interrupt-names:
+    minItems: 2
+    items:
+      - const: powerkey
+      - const: powerkey_r
+      - const: homekey
+      - const: homekey_r
 
   power-off-time-sec: true
 
@@ -94,6 +110,17 @@ patternProperties:
 
 required:
   - compatible
+
+if:
+  not:
+    properties:
+      compatible:
+        contains:
+          const: mediatek,mt6377-keys
+then:
+  properties:
+    interrupts: false
+    interrupt-names: false
 
 unevaluatedProperties: false
 
