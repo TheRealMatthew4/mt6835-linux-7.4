@@ -26,6 +26,9 @@
 #include <linux/slab.h>
 #include <linux/spi/spi.h>
 #include <linux/unaligned.h>
+#include <linux/workqueue.h>
+
+#include <drm/drm_panel.h>
 
 /*
  * SPI slave interface: a write is F2 <reg> <data>, a read is F3 <reg> 00
@@ -155,6 +158,15 @@ struct himax_ts {
 	u32 cfg_addr;
 	u32 cfg_size;
 	u32 cfg_crc;
+
+	/*
+	 * In a TDDI part the touch controller shares its reset with the
+	 * display; when the touchscreen follows the panel, every panel power
+	 * on wipes the firmware and it is loaded again from panel_work.
+	 */
+	struct drm_panel_follower follower;
+	struct work_struct panel_work;
+	bool irq_enabled;
 
 	bool has_stylus;
 	size_t event_size;
@@ -825,6 +837,72 @@ static int himax_input_register(struct himax_ts *ts)
 	return input_register_device(ts->input);
 }
 
+/* Resets the controller, loads and starts the firmware */
+static int himax_start(struct himax_ts *ts)
+{
+	int ret;
+
+	ret = himax_detect(ts);
+	if (ret)
+		return ret;
+
+	ret = himax_load_fw(ts);
+	if (ret)
+		return ret;
+
+	return himax_read_ic_info(ts);
+}
+
+static void himax_panel_work(struct work_struct *work)
+{
+	struct himax_ts *ts = container_of(work, struct himax_ts, panel_work);
+	int ret;
+
+	ret = himax_start(ts);
+	if (ret) {
+		dev_err(ts->dev, "failed to start after panel power on: %d\n", ret);
+		return;
+	}
+
+	enable_irq(ts->spi->irq);
+	ts->irq_enabled = true;
+}
+
+static int himax_panel_prepared(struct drm_panel_follower *follower)
+{
+	struct himax_ts *ts = container_of(follower, struct himax_ts, follower);
+
+	/* The firmware load takes a while; don't hold up the modeset */
+	schedule_work(&ts->panel_work);
+
+	return 0;
+}
+
+static int himax_panel_unpreparing(struct drm_panel_follower *follower)
+{
+	struct himax_ts *ts = container_of(follower, struct himax_ts, follower);
+
+	cancel_work_sync(&ts->panel_work);
+	if (ts->irq_enabled) {
+		disable_irq(ts->spi->irq);
+		ts->irq_enabled = false;
+	}
+
+	return 0;
+}
+
+static const struct drm_panel_follower_funcs himax_follower_funcs = {
+	.panel_prepared = himax_panel_prepared,
+	.panel_unpreparing = himax_panel_unpreparing,
+};
+
+static void himax_cancel_panel_work(void *data)
+{
+	struct himax_ts *ts = data;
+
+	cancel_work_sync(&ts->panel_work);
+}
+
 static void himax_release_fw(void *data)
 {
 	release_firmware(data);
@@ -866,10 +944,6 @@ static int himax_probe(struct spi_device *spi)
 	if (ret)
 		return ret;
 
-	ret = himax_detect(ts);
-	if (ret)
-		return dev_err_probe(dev, ret, "no HX83102J found\n");
-
 	ret = request_firmware(&ts->fw, ts->fw_name, dev);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to load %s\n", ts->fw_name);
@@ -882,22 +956,39 @@ static int himax_probe(struct spi_device *spi)
 	if (ret)
 		return dev_err_probe(dev, ret, "invalid firmware %s\n", ts->fw_name);
 
-	ret = himax_load_fw(ts);
-	if (ret)
-		return dev_err_probe(dev, ret, "failed to start the firmware\n");
-
-	ret = himax_read_ic_info(ts);
-	if (ret)
-		return ret;
-
 	ret = himax_input_register(ts);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to register the input device\n");
+
+	if (drm_is_panel_follower(dev)) {
+		/*
+		 * The panel may hold the shared reset right now; touch the
+		 * hardware only once the panel has powered on.
+		 */
+		INIT_WORK(&ts->panel_work, himax_panel_work);
+		ret = devm_add_action_or_reset(dev, himax_cancel_panel_work, ts);
+		if (ret)
+			return ret;
+
+		ret = devm_request_threaded_irq(dev, spi->irq, NULL, himax_irq,
+						IRQF_ONESHOT | IRQF_NO_AUTOEN,
+						dev_name(dev), ts);
+		if (ret)
+			return dev_err_probe(dev, ret, "failed to request the IRQ\n");
+
+		ts->follower.funcs = &himax_follower_funcs;
+		return devm_drm_panel_add_follower(dev, &ts->follower);
+	}
+
+	ret = himax_start(ts);
+	if (ret)
+		return dev_err_probe(dev, ret, "failed to start the controller\n");
 
 	ret = devm_request_threaded_irq(dev, spi->irq, NULL, himax_irq,
 					IRQF_ONESHOT, dev_name(dev), ts);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to request the IRQ\n");
+	ts->irq_enabled = true;
 
 	return 0;
 }
@@ -906,7 +997,9 @@ static int himax_suspend(struct device *dev)
 {
 	struct himax_ts *ts = dev_get_drvdata(dev);
 
-	disable_irq(ts->spi->irq);
+	/* A panel follower's interrupt follows the panel instead */
+	if (!drm_is_panel_follower(dev))
+		disable_irq(ts->spi->irq);
 
 	return 0;
 }
@@ -915,7 +1008,8 @@ static int himax_resume(struct device *dev)
 {
 	struct himax_ts *ts = dev_get_drvdata(dev);
 
-	enable_irq(ts->spi->irq);
+	if (!drm_is_panel_follower(dev))
+		enable_irq(ts->spi->irq);
 
 	return 0;
 }
