@@ -41,6 +41,23 @@ properties:
     $ref: /schemas/iio/adc/mediatek,mt6359-auxadc.yaml#
     unevaluatedProperties: false
 
+  efuse:
+    type: object
+    unevaluatedProperties: false
+    description:
+      The efuse (OTP memory), holding factory calibration data such as the
+      trims of the PMIC's temperature sensors.
+
+    properties:
+      compatible:
+        const: mediatek,mt6377-efuse
+
+      nvmem-layout:
+        $ref: /schemas/nvmem/layouts/nvmem-layout.yaml#
+
+    required:
+      - compatible
+
   keys:
     type: object
     $ref: /schemas/input/mediatek,pmic-keys.yaml#
@@ -91,6 +108,22 @@ examples:
             adc {
                 compatible = "mediatek,mt6377-auxadc";
                 #io-channel-cells = <1>;
+                nvmem-cells = <&pmic_temp_cal>;
+                nvmem-cell-names = "temperature-calibration";
+            };
+
+            efuse {
+                compatible = "mediatek,mt6377-efuse";
+
+                nvmem-layout {
+                    compatible = "fixed-layout";
+                    #address-cells = <1>;
+                    #size-cells = <1>;
+
+                    pmic_temp_cal: temperature-calibration@60 {
+                        reg = <0x60 0xa>;
+                    };
+                };
             };
 
             regulators {
