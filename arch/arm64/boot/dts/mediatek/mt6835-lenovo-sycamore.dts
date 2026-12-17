@@ -25,6 +25,7 @@
 		i2c1 = &i2c1;
 		i2c3 = &i2c3;
 		i2c6 = &i2c6;
+		i2c7 = &i2c7;
 		i2c9 = &i2c9;
 	};
 
@@ -200,11 +201,17 @@
 };
 
 /*
- * The single USB-C port, used as a USB device. The Type-C controller has no
- * driver, so the role is fixed.
+ * The single USB-C port: a USB device by default, a host when the role is
+ * switched.
  */
 &ssusb {
-	dr_mode = "peripheral";
+	dr_mode = "otg";
+	usb-role-switch;
+	role-switch-default-mode = "peripheral";
+	status = "okay";
+};
+
+&usb_host {
 	status = "okay";
 };
 
@@ -331,6 +338,10 @@
 		interrupts-extended = <&pio 3 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&charger_int_pins>;
+
+		otg_vbus: usb-otg-vbus {
+			regulator-name = "usb_otg_vbus";
+		};
 	};
 };
 
@@ -380,6 +391,14 @@
 		firmware-name = "aw87xxx_acf.bin";
 		sound-name-prefix = "Speaker 3";
 	};
+};
+
+/* The USB Type-C port controller */
+&i2c7 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c7_pins>;
+	status = "okay";
 };
 
 &i2c9 {
@@ -487,6 +506,14 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO139__FUNC_SCL6>,
 				 <PINMUX_GPIO140__FUNC_SDA6>;
+			bias-pull-up;
+		};
+	};
+
+	i2c7_pins: i2c7-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO141__FUNC_SCL7>,
+				 <PINMUX_GPIO142__FUNC_SDA7>;
 			bias-pull-up;
 		};
 	};
