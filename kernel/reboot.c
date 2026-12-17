@@ -19,6 +19,8 @@
 #include <linux/suspend.h>
 #include <linux/syscalls.h>
 #include <linux/syscore_ops.h>
+#include <linux/moduleparam.h>
+#include <linux/timekeeping.h>
 #include <linux/uaccess.h>
 #include <linux/umh.h>
 
@@ -665,6 +667,26 @@ static void do_kernel_power_off_prepare(void)
 	blocking_notifier_call_chain(&power_off_prep_handler_list, 0, NULL);
 }
 
+/*
+ * Bring-up diagnostic: xt_nopoweroff=<seconds> turns every kernel power-off
+ * request made within that many seconds of boot into a logged no-op, with
+ * the caller's stack, so a board that powers itself off early keeps running
+ * and the culprit can be read from the kernel log afterwards.
+ */
+static unsigned int xt_nopoweroff_secs;
+core_param(xt_nopoweroff, xt_nopoweroff_secs, uint, 0644);
+
+static bool xt_poweroff_intercepted(const char *where)
+{
+	if (!xt_nopoweroff_secs ||
+	    ktime_get_boottime_seconds() >= xt_nopoweroff_secs)
+		return false;
+	pr_emerg("xt_nopoweroff: %s() ignored at %lld s\n", where,
+		 ktime_get_boottime_seconds());
+	dump_stack();
+	return true;
+}
+
 /**
  *	do_kernel_power_off - Execute kernel power-off handler call chain
  *
@@ -676,6 +698,9 @@ static void do_kernel_power_off_prepare(void)
 void do_kernel_power_off(void)
 {
 	struct sys_off_handler *sys_off = NULL;
+
+	if (xt_poweroff_intercepted(__func__))
+		return;
 
 	/*
 	 * Register sys-off handlers for legacy PM callback. This allows
@@ -714,6 +739,8 @@ EXPORT_SYMBOL_GPL(kernel_can_power_off);
  */
 void kernel_power_off(void)
 {
+	if (xt_poweroff_intercepted(__func__))
+		return;
 	kernel_shutdown_prepare(SYSTEM_POWER_OFF);
 	do_kernel_power_off_prepare();
 	migrate_to_reboot_cpu();
