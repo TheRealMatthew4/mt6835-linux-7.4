@@ -75,6 +75,13 @@ properties:
     type: boolean
     description: Indicates that no thermistor is connected to the TS pin
 
+  usb-otg-vbus:
+    $ref: /schemas/regulator/regulator.yaml#
+    unevaluatedProperties: false
+    description: |
+      The boost converter that powers VBUS from the battery, for USB On-The-Go
+      devices. Charging is suspended while it is enabled.
+
 required:
   - compatible
   - reg
@@ -129,6 +136,10 @@ examples:
 
         input-voltage-limit-microvolt = <4500000>;
         input-current-limit-microamp = <2400000>;
+
+        usb-otg-vbus {
+          regulator-name = "usb_otg_vbus";
+        };
        };
     };
 ...
