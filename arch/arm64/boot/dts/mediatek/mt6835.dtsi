@@ -440,6 +440,32 @@
 			#clock-cells = <1>;
 		};
 
+		pio: pinctrl@10005000 {
+			compatible = "mediatek,mt6835-pinctrl";
+			reg = <0 0x10005000 0 0x1000>,
+			      <0 0x11b10000 0 0x1000>,
+			      <0 0x11c40000 0 0x1000>,
+			      <0 0x11d10000 0 0x1000>,
+			      <0 0x11d30000 0 0x1000>,
+			      <0 0x11d40000 0 0x1000>,
+			      <0 0x11e30000 0 0x1000>,
+			      <0 0x11eb0000 0 0x1000>,
+			      <0 0x11ec0000 0 0x1000>,
+			      <0 0x11e60000 0 0x1000>,
+			      <0 0x11ee0000 0 0x1000>,
+			      <0 0x11de0000 0 0x1000>,
+			      <0 0x1c01e000 0 0x1000>;
+			reg-names = "base", "lm", "rb", "bl", "bm", "br",
+				    "lt", "rm", "rt", "eint-w", "eint-e",
+				    "eint-s", "eint-c";
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&pio 0 0 213>;
+			interrupt-controller;
+			interrupts = <GIC_SPI 239 IRQ_TYPE_LEVEL_HIGH 0>;
+			#interrupt-cells = <2>;
+		};
+
 		apmixedsys: clock-controller@1000c000 {
 			compatible = "mediatek,mt6835-apmixedsys", "syscon";
 			reg = <0 0x1000c000 0 0x1000>;
