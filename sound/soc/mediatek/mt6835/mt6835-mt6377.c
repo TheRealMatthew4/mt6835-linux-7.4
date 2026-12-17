@@ -17,6 +17,9 @@
 #include "mt6835-afe-clk.h"
 #include "mt6835-afe-common.h"
 
+/* "Headset Volume" goes up from -10 dB in 1 dB steps */
+#define MT6835_HP_VOLUME_0DB	10
+
 /* MT6377 accepts MTKAIF phases 0 to 42 */
 #define MT6835_MTKAIF_NUM_PHASE	42
 
@@ -179,6 +182,16 @@ static int mt6835_mt6377_init(struct snd_soc_pcm_runtime *rtd)
 	ret = mt6835_mt6377_mtkaif_calibration(rtd);
 	if (ret)
 		return ret;
+
+	/*
+	 * Keep the headphone driver at 0 dB or below: above that, a
+	 * full-scale signal from the DAC can clip it.
+	 */
+	ret = snd_soc_limit_volume(rtd->card, "Headset Volume",
+				   MT6835_HP_VOLUME_0DB);
+	if (ret)
+		return dev_err_probe(rtd->dev, ret,
+				     "cannot limit the headphone volume\n");
 
 	return mt6835_mt6377_headset_init(rtd);
 }
