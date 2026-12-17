@@ -352,4 +352,26 @@
 #define CLK_MMINFRA_GCE_M		1
 #define CLK_MMINFRA_GCE_26M		2
 
+/* MDPSYS_CONFIG */
+#define CLK_MDP_MUTEX0			0
+#define CLK_MDP_APB_BUS			1
+#define CLK_MDP_SMI0			2
+#define CLK_MDP_RDMA0			3
+#define CLK_MDP_FG0			4
+#define CLK_MDP_HDR0			5
+#define CLK_MDP_AAL0			6
+#define CLK_MDP_RSZ0			7
+#define CLK_MDP_TDSHP0			8
+#define CLK_MDP_COLOR0			9
+#define CLK_MDP_WROT0			10
+#define CLK_MDP_FAKE_ENG0		11
+#define CLK_MDP_DLI_ASYNC0		12
+#define CLK_MDP_DLI_ASYNC1		13
+#define CLK_MDP_RSZ2			14
+#define CLK_MDP_WROT2			15
+#define CLK_MDP_FMM_IMG_DL_ASYNC0	16
+#define CLK_MDP_FMM_IMG_DL_ASYNC1	17
+#define CLK_MDP_FIMG_IMG_DL_ASYNC0	18
+#define CLK_MDP_FIMG_IMG_DL_ASYNC1	19
+
 #endif /* _DT_BINDINGS_CLOCK_MEDIATEK_MT6835_H */

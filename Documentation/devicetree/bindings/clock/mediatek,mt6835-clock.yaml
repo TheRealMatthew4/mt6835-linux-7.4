@@ -22,7 +22,10 @@ description: |
   are only reachable while the GPU's top power domain is on. mminfra_config
   provides the clock gates of the multimedia infrastructure (the SMI common
   and the GCE); its registers are only reachable while the MM_INFRA power
-  domain is on.
+  domain is on. mdpsys provides the clock gates of the multimedia data path;
+  its registers are only reachable while the DISP power domain is on, but that
+  domain's bus protection needs the mdpsys SMI gate, so the block has no
+  power domain of its own.
 
   The clock IDs are defined in
   <dt-bindings/clock/mediatek,mt6835-clock.h>.
@@ -34,6 +37,7 @@ properties:
       - mediatek,mt6835-imp-iic-wrap-en
       - mediatek,mt6835-imp-iic-wrap-s
       - mediatek,mt6835-imp-iic-wrap-ws
+      - mediatek,mt6835-mdpsys
       - mediatek,mt6835-mfgcfg
       - mediatek,mt6835-mminfra-config
 
