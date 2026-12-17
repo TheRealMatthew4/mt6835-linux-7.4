@@ -339,6 +339,17 @@ config NVMEM_MT6323_EFUSE
 	  This driver can also be built as a module. If so, the module
 	  will be called efuse-mt6323.
 
+config NVMEM_MT6377_EFUSE
+	tristate "MediaTek MT6377 PMIC efuse support"
+	depends on MFD_MT6377 || COMPILE_TEST
+	help
+	  Say yes here to read the efuse (OTP memory) of the MediaTek MT6377
+	  PMIC, which holds calibration data such as the trims of the PMIC's
+	  temperature sensors.
+
+	  This driver can also be built as a module. If so, the module
+	  will be called nvmem_mt6377-efuse.
+
 config NVMEM_MXS_OCOTP
 	tristate "Freescale MXS On-Chip OTP Memory Support"
 	depends on ARCH_MXS || COMPILE_TEST
