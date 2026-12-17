@@ -272,6 +272,12 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6835[] = {
 			MT6835_INFRA_PROT(MMSYS_STA_0, MT6835_TOP_AXI_PROT_EN_MMSYS_STA_0_DISP),
 			MT6835_INFRA_PROT(MMSYS_STA_1, MT6835_TOP_AXI_PROT_EN_MMSYS_STA_1_DISP),
 		},
+		/*
+		 * A power cycle switches the display larbs from the untranslated
+		 * mode the bootloader leaves them in to IOMMU translation, which
+		 * is the only mode the kernel can restore after suspend.
+		 */
+		.caps = MTK_SCPD_CYCLE_AT_INIT,
 	},
 	[MT6835_POWER_DOMAIN_MM_INFRA] = {
 		.name = "mm-infra",
