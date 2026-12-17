@@ -20,6 +20,7 @@ properties:
     oneOf:
       - enum:
           - awinic,aw87390
+          - awinic,aw87391
       - items:
           - enum:
               - anbernic,rgds-amp
@@ -39,6 +40,12 @@ properties:
     minimum: 0
     maximum: 7
 
+  firmware-name:
+    maxItems: 1
+    description:
+      ACF file with the register sequences for each profile, when the board
+      does not use the default aw87390_acf.bin.
+
 required:
   - compatible
   - reg
@@ -51,9 +58,10 @@ allOf:
   - if:
       properties:
         compatible:
-          contains:
-            enum:
-              - awinic,aw87390
+          items:
+            - enum:
+                - awinic,aw87390
+                - awinic,aw87391
     then:
       required:
         - awinic,audio-channel
