@@ -179,6 +179,10 @@
 				regulator-always-on;
 			};
 		};
+
+		rtc {
+			compatible = "mediatek,mt6377-rtc";
+		};
 	};
 };
 
