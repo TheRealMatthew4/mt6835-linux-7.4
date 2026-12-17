@@ -201,6 +201,8 @@
 		/* The input current limit comes from input source detection */
 		input-voltage-limit-microvolt = <4500000>;
 		monitored-battery = <&battery>;
+		/* TS reads "normal" at any temperature: no thermistor on it */
+		ti,no-thermistor;
 		/* A 256 us low pulse on each status change or fault */
 		interrupts-extended = <&pio 3 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
