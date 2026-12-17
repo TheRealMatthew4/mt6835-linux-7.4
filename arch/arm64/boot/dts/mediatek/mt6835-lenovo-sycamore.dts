@@ -253,6 +253,13 @@
 		};
 	};
 
+	touch_int_pins: touch-int-pins {
+		pins-int {
+			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
+			input-enable;
+		};
+	};
+
 	spi3_pins: spi3-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO68__FUNC_SPI3_CLK>,
@@ -268,6 +275,30 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&spi3_pins>;
 	status = "okay";
+
+	touchscreen@0 {
+		compatible = "himax,hx83102j";
+		reg = <0>;
+		/* The chip answers in modes 0 and 3; Himax's driver uses mode 3 */
+		spi-max-frequency = <10000000>;
+		spi-cpol;
+		spi-cpha;
+		/* A short low pulse for each report */
+		interrupts-extended = <&pio 9 IRQ_TYPE_EDGE_FALLING>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&touch_int_pins>;
+		reset-gpios = <&pio 43 GPIO_ACTIVE_LOW>;
+		firmware-name = "himax_boe_fw.bin";
+		touchscreen-size-x = <16000>;
+		touchscreen-size-y = <25600>;
+		/*
+		 * The controller reports in the device's upright frame; the panel
+		 * scans out upside down (panel rotation 180). Report in the
+		 * panel's frame, as compositors expect.
+		 */
+		touchscreen-inverted-x;
+		touchscreen-inverted-y;
+	};
 };
 
 &spmi {
