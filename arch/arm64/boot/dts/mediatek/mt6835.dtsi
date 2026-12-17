@@ -715,6 +715,13 @@
 				access-controllers = <&infracfg_ao>, <&vlpcfg_bus>,
 						     <&cam_sub1_bus>, <&cam_sub0_bus>,
 						     <&emi_bus>;
+				/*
+				 * These blocks are only register maps for bus
+				 * protection; no driver binds to them, so probing
+				 * must not wait for one.
+				 */
+				post-init-providers = <&vlpcfg_bus>, <&cam_sub1_bus>,
+						      <&cam_sub0_bus>, <&emi_bus>;
 
 				power-domain@MT6835_POWER_DOMAIN_CONN {
 					reg = <MT6835_POWER_DOMAIN_CONN>;
