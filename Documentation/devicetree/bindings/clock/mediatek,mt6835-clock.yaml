@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/clock/mediatek,mt6835-clock.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek Functional Clock Controllers for MT6835
+
+maintainers:
+  - Haipeng Lin <jimmie.lin@gmail.com>
+
+description: |
+  The clock architecture in MediaTek SoCs is structured like below:
+  PLLs -->
+          dividers -->
+                      muxes
+                           -->
+                              clock gate
+
+  The imp_iic_wrap blocks provide the clock gates of the I2C buses, one block
+  per group of buses.
+
+  The clock IDs are defined in
+  <dt-bindings/clock/mediatek,mt6835-clock.h>.
+
+properties:
+  compatible:
+    enum:
+      - mediatek,mt6835-imp-iic-wrap-c
+      - mediatek,mt6835-imp-iic-wrap-en
+      - mediatek,mt6835-imp-iic-wrap-s
+      - mediatek,mt6835-imp-iic-wrap-ws
+
+  reg:
+    maxItems: 1
+
+  '#clock-cells':
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - '#clock-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    clock-controller@11ed4000 {
+        compatible = "mediatek,mt6835-imp-iic-wrap-en";
+        reg = <0x11ed4000 0x1000>;
+        #clock-cells = <1>;
+    };
