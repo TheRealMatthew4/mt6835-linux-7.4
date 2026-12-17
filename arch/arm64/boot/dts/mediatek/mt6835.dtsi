@@ -1285,6 +1285,13 @@
 			#clock-cells = <1>;
 		};
 
+		mmsys: syscon@14000000 {
+			compatible = "mediatek,mt6835-mmsys", "syscon";
+			reg = <0 0x14000000 0 0x1000>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_DISP>;
+			#clock-cells = <1>;
+		};
+
 		cam_sub1_bus: syscon@1a00c000 {
 			compatible = "mediatek,mt6835-cam-sub1-bus", "syscon";
 			reg = <0 0x1a00c000 0 0x1000>;
