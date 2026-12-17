@@ -44,12 +44,21 @@
 #define BQ256XX_TS_IGNORE		BIT(6)
 #define BQ256XX_TS_IGNORE_SHIFT		6
 
+/* SC89601D extension registers: JEITA (0x0c), boost and VREG trim (0x0d) */
+#define SC89601D_CHARGER_CONTROL_6	0x0e
+#define SC89601D_NTC_DIS		BIT(0)
+
 #define BQ256XX_VINDPM_MASK		GENMASK(3, 0)
 #define BQ256XX_VINDPM_STEP_uV		100000
 #define BQ256XX_VINDPM_OFFSET_uV	3900000
 #define BQ256XX_VINDPM_MIN_uV		3900000
 #define BQ256XX_VINDPM_MAX_uV		5400000
 #define BQ256XX_VINDPM_DEF_uV		4500000
+/* SC89601D: linear up to code 12 (5.1 V); codes 13-15 select 8.0-8.4 V */
+#define SC89601D_VINDPM_MAX_LINEAR	12
+#define SC89601D_VINDPM_MAX_uV		5100000
+#define SC89601D_VINDPM_HV_OFFSET_uV	8000000
+#define SC89601D_VINDPM_HV_STEP_uV	200000
 
 #define BQ256XX_VBATREG_MASK		GENMASK(7, 3)
 #define BQ2560X_VBATREG_STEP_uV		32000
@@ -61,6 +70,10 @@
 #define BQ25601D_VBATREG_MIN_uV		3847000
 #define BQ25601D_VBATREG_MAX_uV		4615000
 #define BQ25601D_VBATREG_DEF_uV		4199000
+#define SC89601D_VBATREG_OFFSET_uV	3848000
+#define SC89601D_VBATREG_MIN_uV		3848000
+#define SC89601D_VBATREG_MAX_uV		4840000
+#define SC89601D_VBATREG_DEF_uV		4200000
 #define BQ2561X_VBATREG_STEP_uV		10000
 #define BQ25611D_VBATREG_MIN_uV		3494000
 #define BQ25611D_VBATREG_MAX_uV		4510000
@@ -203,6 +216,7 @@ enum bq256xx_id {
 	BQ25618,
 	BQ25619,
 	BQ25611D,
+	SC89601D,
 };
 
 /**
@@ -601,6 +615,24 @@ static int bq2560x_get_chrg_volt(struct bq256xx_device *bq)
 					+ BQ2560X_VBATREG_OFFSET_uV;
 }
 
+static int sc89601d_get_chrg_volt(struct bq256xx_device *bq)
+{
+	unsigned int battery_volt_lim;
+	unsigned int vbatreg_reg_code;
+	int ret;
+
+	ret = regmap_read(bq->regmap, BQ256XX_BATTERY_VOLTAGE_LIMIT,
+							&battery_volt_lim);
+	if (ret)
+		return ret;
+
+	vbatreg_reg_code = (battery_volt_lim & BQ256XX_VBATREG_MASK) >>
+						BQ256XX_VBATREG_BIT_SHIFT;
+
+	return (vbatreg_reg_code * BQ2560X_VBATREG_STEP_uV)
+					+ SC89601D_VBATREG_OFFSET_uV;
+}
+
 static int bq25601d_get_chrg_volt(struct bq256xx_device *bq)
 {
 	unsigned int battery_volt_lim;
@@ -663,6 +695,21 @@ static int bq25611d_set_chrg_volt(struct bq256xx_device *bq, int vbatreg)
 						BQ256XX_VBATREG_BIT_SHIFT);
 }
 
+static int sc89601d_set_chrg_volt(struct bq256xx_device *bq, int vbatreg)
+{
+	unsigned int vbatreg_reg_code;
+	int vbatreg_max = bq->init_data.vbatreg_max;
+
+	vbatreg = clamp(vbatreg, SC89601D_VBATREG_MIN_uV, vbatreg_max);
+
+	vbatreg_reg_code = (vbatreg - SC89601D_VBATREG_OFFSET_uV) /
+						BQ2560X_VBATREG_STEP_uV;
+
+	return regmap_update_bits(bq->regmap, BQ256XX_BATTERY_VOLTAGE_LIMIT,
+				BQ256XX_VBATREG_MASK, vbatreg_reg_code <<
+						BQ256XX_VBATREG_BIT_SHIFT);
+}
+
 static int bq2560x_set_chrg_volt(struct bq256xx_device *bq, int vbatreg)
 {
 	unsigned int vbatreg_reg_code;
@@ -697,6 +744,13 @@ static int bq256xx_set_ts_ignore(struct bq256xx_device *bq, bool ts_ignore)
 {
 	return regmap_update_bits(bq->regmap, BQ256XX_INPUT_CURRENT_LIMIT,
 				BQ256XX_TS_IGNORE, (ts_ignore ? 1 : 0) << BQ256XX_TS_IGNORE_SHIFT);
+}
+
+static int sc89601d_set_ts_ignore(struct bq256xx_device *bq, bool ts_ignore)
+{
+	return regmap_update_bits(bq->regmap, SC89601D_CHARGER_CONTROL_6,
+				  SC89601D_NTC_DIS,
+				  ts_ignore ? SC89601D_NTC_DIS : 0);
 }
 
 static int bq256xx_get_prechrg_curr(struct bq256xx_device *bq)
@@ -823,6 +877,28 @@ static int bq25618_619_set_term_curr(struct bq256xx_device *bq, int iterm)
 				BQ256XX_ITERM_MASK, iterm_reg_code);
 }
 
+static int sc89601d_get_input_volt_lim(struct bq256xx_device *bq)
+{
+	unsigned int charger_control_2;
+	unsigned int vindpm_reg_code;
+	int ret;
+
+	ret = regmap_read(bq->regmap, BQ256XX_CHARGER_CONTROL_2,
+						&charger_control_2);
+	if (ret)
+		return ret;
+
+	vindpm_reg_code = charger_control_2 & BQ256XX_VINDPM_MASK;
+
+	if (vindpm_reg_code > SC89601D_VINDPM_MAX_LINEAR)
+		return SC89601D_VINDPM_HV_OFFSET_uV +
+			(vindpm_reg_code - SC89601D_VINDPM_MAX_LINEAR - 1) *
+			SC89601D_VINDPM_HV_STEP_uV;
+
+	return (vindpm_reg_code * BQ256XX_VINDPM_STEP_uV) +
+						BQ256XX_VINDPM_OFFSET_uV;
+}
+
 static int bq256xx_get_input_volt_lim(struct bq256xx_device *bq)
 {
 	unsigned int charger_control_2;
@@ -838,6 +914,20 @@ static int bq256xx_get_input_volt_lim(struct bq256xx_device *bq)
 
 	return (vindpm_reg_code * BQ256XX_VINDPM_STEP_uV) +
 						BQ256XX_VINDPM_OFFSET_uV;
+}
+
+static int sc89601d_set_input_volt_lim(struct bq256xx_device *bq, int vindpm)
+{
+	unsigned int vindpm_reg_code;
+
+	/* Stay below the codes that select a high-voltage input */
+	vindpm = clamp(vindpm, BQ256XX_VINDPM_MIN_uV, SC89601D_VINDPM_MAX_uV);
+
+	vindpm_reg_code = (vindpm - BQ256XX_VINDPM_OFFSET_uV) /
+						BQ256XX_VINDPM_STEP_uV;
+
+	return regmap_update_bits(bq->regmap, BQ256XX_CHARGER_CONTROL_2,
+					BQ256XX_VINDPM_MASK, vindpm_reg_code);
 }
 
 static int bq256xx_set_input_volt_lim(struct bq256xx_device *bq, int vindpm)
@@ -1107,7 +1197,8 @@ static int bq256xx_get_charger_property(struct power_supply *psy,
 		break;
 
 	case POWER_SUPPLY_PROP_MANUFACTURER:
-		val->strval = BQ256XX_MANUFACTURER;
+		val->strval = bq->chip_info->model_id == SC89601D ?
+			      "SouthChip" : BQ256XX_MANUFACTURER;
 		break;
 
 	case POWER_SUPPLY_PROP_MODEL_NAME:
@@ -1359,6 +1450,24 @@ static const struct regmap_config bq25600_regmap_config = {
 	.volatile_reg = bq256xx_is_volatile_reg,
 };
 
+static bool sc89601d_is_volatile_reg(struct device *dev, unsigned int reg)
+{
+	/* The extension registers hold status bits and have no cached default */
+	return bq256xx_is_volatile_reg(dev, reg) ||
+	       reg > BQ256XX_PART_INFORMATION;
+}
+
+static const struct regmap_config sc89601d_regmap_config = {
+	.reg_bits = 8,
+	.val_bits = 8,
+
+	.max_register = SC89601D_CHARGER_CONTROL_6,
+	.reg_defaults	= bq2560x_reg_defs,
+	.num_reg_defaults = ARRAY_SIZE(bq2560x_reg_defs),
+	.cache_type = REGCACHE_FLAT,
+	.volatile_reg = sc89601d_is_volatile_reg,
+};
+
 static const struct regmap_config bq25611d_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 8,
@@ -1476,6 +1585,38 @@ static const struct bq256xx_chip_info bq256xx_chip_info_tbl[] = {
 		.bq256xx_max_vbatreg = BQ2560X_VBATREG_MAX_uV,
 
 		.has_usb_detect = false,
+	},
+
+	[SC89601D] = {
+		.model_id = SC89601D,
+		.bq256xx_regmap_config = &sc89601d_regmap_config,
+		.bq256xx_get_ichg = bq256xx_get_ichg_curr,
+		.bq256xx_get_iindpm = bq256xx_get_input_curr_lim,
+		.bq256xx_get_vbatreg = sc89601d_get_chrg_volt,
+		.bq256xx_get_iterm = bq256xx_get_term_curr,
+		.bq256xx_get_iprechg = bq256xx_get_prechrg_curr,
+		.bq256xx_get_vindpm = sc89601d_get_input_volt_lim,
+
+		.bq256xx_set_ichg = bq256xx_set_ichg_curr,
+		.bq256xx_set_iindpm = bq256xx_set_input_curr_lim,
+		.bq256xx_set_vbatreg = sc89601d_set_chrg_volt,
+		.bq256xx_set_iterm = bq256xx_set_term_curr,
+		.bq256xx_set_iprechg = bq256xx_set_prechrg_curr,
+		.bq256xx_set_vindpm = sc89601d_set_input_volt_lim,
+		.bq256xx_set_charge_type = bq256xx_set_charge_type,
+		.bq256xx_set_ts_ignore = sc89601d_set_ts_ignore,
+
+		.bq256xx_def_ichg = BQ2560X_ICHG_DEF_uA,
+		.bq256xx_def_iindpm = BQ256XX_IINDPM_DEF_uA,
+		.bq256xx_def_vbatreg = SC89601D_VBATREG_DEF_uV,
+		.bq256xx_def_iterm = BQ256XX_ITERM_DEF_uA,
+		.bq256xx_def_iprechg = BQ256XX_IPRECHG_DEF_uA,
+		.bq256xx_def_vindpm = BQ256XX_VINDPM_DEF_uV,
+
+		.bq256xx_max_ichg = BQ256XX_ICHG_MAX_uA,
+		.bq256xx_max_vbatreg = SC89601D_VBATREG_MAX_uV,
+
+		.has_usb_detect = true,
 	},
 
 	[BQ25601D] = {
@@ -1846,6 +1987,7 @@ static const struct i2c_device_id bq256xx_i2c_ids[] = {
 	{ .name = "bq25600d", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25600D] },
 	{ .name = "bq25601", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25601] },
 	{ .name = "bq25601d", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25601D] },
+	{ .name = "sc89601d", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[SC89601D] },
 	{ .name = "bq25611d", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25611D] },
 	{ .name = "bq25618", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25618] },
 	{ .name = "bq25619", .driver_data = (kernel_ulong_t)&bq256xx_chip_info_tbl[BQ25619] },
@@ -1861,6 +2003,7 @@ static const struct of_device_id bq256xx_of_match[] = {
 	{ .compatible = "ti,bq25611d", .data = &bq256xx_chip_info_tbl[BQ25611D] },
 	{ .compatible = "ti,bq25618", .data = &bq256xx_chip_info_tbl[BQ25618] },
 	{ .compatible = "ti,bq25619", .data = &bq256xx_chip_info_tbl[BQ25619] },
+	{ .compatible = "southchip,sc89601d", .data = &bq256xx_chip_info_tbl[SC89601D] },
 	{}
 };
 MODULE_DEVICE_TABLE(of, bq256xx_of_match);
