@@ -77,16 +77,28 @@
  *             provide it as a memory resource
  * @spmi:      the PMIC is on SPMI, with 8-bit registers: the RTC's 16-bit
  *             registers are accessed as low/high byte pairs
- * @read_only: only reading the time is supported
+ * @time_only: only reading and setting the time are supported (no alarm,
+ *             update interrupt or spare bytes)
  * @year_1968: the year register counts from 1968, as the bootloader of
  *             this PMIC's platforms keeps it (rather than from 1900)
+ * @ckpdn:     PMIC clock gate register (1 = gated), for PMICs whose RTC
+ *             clocks may be gated: writes only reach the RTC with them running
+ * @ckpdn_set: PMIC register that gates clocks (write 1 to gate)
+ * @ckpdn_clr: PMIC register that ungates clocks (write 1 to ungate)
+ * @ckpdn_32k: the RTC 32 kHz clock bit in @ckpdn_set/@ckpdn_clr
+ * @ckpdn_mclk: the RTC main clock bit in @ckpdn_set/@ckpdn_clr
  */
 struct mtk_rtc_data {
 	u32                     wrtgr;
 	u32                     base;
 	bool                    spmi;
-	bool                    read_only;
+	bool                    time_only;
 	bool                    year_1968;
+	u32                     ckpdn;
+	u32                     ckpdn_set;
+	u32                     ckpdn_clr;
+	u8                      ckpdn_32k;
+	u8                      ckpdn_mclk;
 };
 
 struct mt6397_rtc {
@@ -95,6 +107,10 @@ struct mt6397_rtc {
 	/* Protect register access from multiple tasks */
 	struct mutex            lock;
 	struct regmap           *regmap;
+	/* The PMIC's own regmap, for the clock gates (with @ckpdn) */
+	struct regmap           *pmic_regmap;
+	/* RTC clock bits that were gated before the current write */
+	unsigned int            ckpdn_gated;
 	int                     irq;
 	u32                     addr_base;
 	const struct mtk_rtc_data *data;

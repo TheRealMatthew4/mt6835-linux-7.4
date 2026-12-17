@@ -6,6 +6,7 @@
 
 #include <linux/array_size.h>
 #include <linux/bitfield.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/interrupt.h>
 #include <linux/mfd/mt6397/core.h>
@@ -37,6 +38,47 @@ static int mtk_rtc_write_trigger(struct mt6397_rtc *rtc)
 			"failed to write WRTGR: %d\n", ret);
 
 	return ret;
+}
+
+/*
+ * Some PMICs can gate the RTC's clocks while nothing writes to it; written
+ * values only reach the RTC with both clocks running. Ungate them for a
+ * write and afterwards gate again only what was gated before.
+ */
+static void mtk_rtc_clk_ungate(struct mt6397_rtc *rtc)
+{
+	const struct mtk_rtc_data *d = rtc->data;
+	unsigned int val;
+
+	rtc->ckpdn_gated = 0;
+	if (!rtc->pmic_regmap)
+		return;
+
+	if (regmap_read(rtc->pmic_regmap, d->ckpdn, &val))
+		val = d->ckpdn_32k | d->ckpdn_mclk;
+	rtc->ckpdn_gated = val & (d->ckpdn_32k | d->ckpdn_mclk);
+	if (!rtc->ckpdn_gated)
+		return;
+
+	if (rtc->ckpdn_gated & d->ckpdn_32k)
+		regmap_write(rtc->pmic_regmap, d->ckpdn_clr, d->ckpdn_32k);
+	if (rtc->ckpdn_gated & d->ckpdn_mclk)
+		regmap_write(rtc->pmic_regmap, d->ckpdn_clr, d->ckpdn_mclk);
+	mdelay(1);
+}
+
+static void mtk_rtc_clk_restore(struct mt6397_rtc *rtc)
+{
+	const struct mtk_rtc_data *d = rtc->data;
+
+	if (!rtc->ckpdn_gated)
+		return;
+
+	if (rtc->ckpdn_gated & d->ckpdn_32k)
+		regmap_write(rtc->pmic_regmap, d->ckpdn_set, d->ckpdn_32k);
+	if (rtc->ckpdn_gated & d->ckpdn_mclk)
+		regmap_write(rtc->pmic_regmap, d->ckpdn_set, d->ckpdn_mclk);
+	mdelay(1);
 }
 
 static irqreturn_t mtk_rtc_irq_handler_thread(int irq, void *data)
@@ -128,6 +170,7 @@ static int mtk_rtc_set_time(struct device *dev, struct rtc_time *tm)
 		data[RTC_OFFSET_YEAR] -= 68;
 
 	mutex_lock(&rtc->lock);
+	mtk_rtc_clk_ungate(rtc);
 	ret = regmap_bulk_write(rtc->regmap, rtc->addr_base + RTC_TC_SEC,
 				data, RTC_OFFSET_COUNT);
 	if (ret < 0)
@@ -137,6 +180,7 @@ static int mtk_rtc_set_time(struct device *dev, struct rtc_time *tm)
 	ret = mtk_rtc_write_trigger(rtc);
 
 exit:
+	mtk_rtc_clk_restore(rtc);
 	mutex_unlock(&rtc->lock);
 	return ret;
 }
@@ -253,8 +297,9 @@ static const struct rtc_class_ops mtk_rtc_ops = {
 	.set_alarm  = mtk_rtc_set_alarm,
 };
 
-static const struct rtc_class_ops mtk_rtc_ro_ops = {
+static const struct rtc_class_ops mtk_rtc_time_ops = {
 	.read_time  = mtk_rtc_read_time,
+	.set_time   = mtk_rtc_set_time,
 };
 
 /*
@@ -405,7 +450,7 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	else
 		return -EINVAL;
 
-	if (rtc->data->read_only) {
+	if (rtc->data->time_only) {
 		rtc->irq = -ENXIO;
 	} else {
 		rtc->irq = platform_get_irq(pdev, 0);
@@ -420,6 +465,12 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	} else {
 		rtc->regmap = mt6397_chip->regmap;
 	}
+
+	if (rtc->data->ckpdn) {
+		rtc->pmic_regmap = dev_get_regmap(pdev->dev.parent, NULL);
+		if (!rtc->pmic_regmap)
+			return -ENODEV;
+	}
 	mutex_init(&rtc->lock);
 
 	platform_set_drvdata(pdev, rtc);
@@ -428,8 +479,8 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 	if (IS_ERR(rtc->rtc_dev))
 		return PTR_ERR(rtc->rtc_dev);
 
-	if (rtc->data->read_only) {
-		rtc->rtc_dev->ops = &mtk_rtc_ro_ops;
+	if (rtc->data->time_only) {
+		rtc->rtc_dev->ops = &mtk_rtc_time_ops;
 		clear_bit(RTC_FEATURE_ALARM, rtc->rtc_dev->features);
 		clear_bit(RTC_FEATURE_UPDATE_INTERRUPT, rtc->rtc_dev->features);
 	} else {
@@ -462,7 +513,7 @@ static int mtk_rtc_probe(struct platform_device *pdev)
 		return ret;
 
 	/* The spare bytes can only be written through the full interface. */
-	if (rtc->data->read_only)
+	if (rtc->data->time_only)
 		return 0;
 
 	nvmem_cfg.priv = rtc;
@@ -513,8 +564,14 @@ static const struct mtk_rtc_data mt6377_rtc_data = {
 	.wrtgr = RTC_WRTGR_MT6358,
 	.base = 0x588,
 	.spmi = true,
-	.read_only = true,
+	.time_only = true,
 	.year_1968 = true,
+	/* SCK_TOP_CKPDN_CON0_L and its set/clear registers */
+	.ckpdn = 0x514,
+	.ckpdn_set = 0x515,
+	.ckpdn_clr = 0x516,
+	.ckpdn_32k = BIT(5),
+	.ckpdn_mclk = BIT(4),
 };
 
 static const struct of_device_id mt6397_rtc_of_match[] = {
