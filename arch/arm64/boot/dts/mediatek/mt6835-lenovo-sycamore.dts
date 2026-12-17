@@ -607,8 +607,6 @@
 		interrupts = <0x4 0 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-controller;
 		#interrupt-cells = <2>;
-		#address-cells = <1>;
-		#size-cells = <0>;
 
 		pmic_adc: adc {
 			compatible = "mediatek,mt6377-auxadc";
