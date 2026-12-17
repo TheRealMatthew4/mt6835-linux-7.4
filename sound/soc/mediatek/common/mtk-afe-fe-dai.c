@@ -381,6 +381,11 @@ int mtk_memif_set_enable(struct mtk_base_afe *afe, int id)
 			 __func__, id);
 		return 0;
 	}
+	if (afe->memif_enable_set_ofs)
+		return regmap_write(afe->regmap,
+				    memif->data->enable_reg + afe->memif_enable_set_ofs,
+				    BIT(memif->data->enable_shift));
+
 	return mtk_regmap_update_bits(afe->regmap, memif->data->enable_reg,
 				      1, 1, memif->data->enable_shift);
 }
@@ -395,6 +400,11 @@ int mtk_memif_set_disable(struct mtk_base_afe *afe, int id)
 			 __func__, id);
 		return 0;
 	}
+	if (afe->memif_enable_clr_ofs)
+		return regmap_write(afe->regmap,
+				    memif->data->enable_reg + afe->memif_enable_clr_ofs,
+				    BIT(memif->data->enable_shift));
+
 	return mtk_regmap_update_bits(afe->regmap, memif->data->enable_reg,
 				      1, 0, memif->data->enable_shift);
 }

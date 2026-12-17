@@ -117,6 +117,14 @@ struct mtk_base_afe {
 	struct mtk_base_afe_irq *irqs;
 	int irqs_size;
 	int memif_32bit_supported;
+	/*
+	 * Non-zero when the memif enable bits are a status register with
+	 * write-one-to-set and write-one-to-clear companions at these offsets
+	 * from enable_reg, so that enabling or disabling one memif never
+	 * rewrites the bits of another.
+	 */
+	unsigned int memif_enable_set_ofs;
+	unsigned int memif_enable_clr_ofs;
 	bool preallocate_buffers;
 
 	struct list_head sub_dais;
