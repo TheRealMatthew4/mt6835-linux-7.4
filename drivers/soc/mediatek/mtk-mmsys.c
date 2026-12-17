@@ -54,6 +54,7 @@ static const struct mtk_mmsys_driver_data mt6835_mmsys_driver_data = {
 	.clk_driver = "clk-mt6835-mm",
 	.routes = mmsys_mt6835_routing_table,
 	.num_routes = ARRAY_SIZE(mmsys_mt6835_routing_table),
+	.bypass_mux_shadow_reg = MT6835_MMSYS_BYPASS_MUX_SHADOW,
 };
 
 static const struct mtk_mmsys_driver_data mt6797_mmsys_driver_data = {
@@ -196,6 +197,15 @@ void mtk_mmsys_ddp_connect(struct device *dev,
 	struct mtk_mmsys *mmsys = dev_get_drvdata(dev);
 	const struct mtk_mmsys_routes *routes = mmsys->data->routes;
 	int i;
+
+	/*
+	 * The mux selections are double-buffered and would only take effect
+	 * at the start of a frame, which never comes while the path is still
+	 * unconnected. The bypass resets with the power domain, so set it
+	 * again before every connection.
+	 */
+	if (mmsys->data->bypass_mux_shadow_reg)
+		writel_relaxed(1, mmsys->regs + mmsys->data->bypass_mux_shadow_reg);
 
 	for (i = 0; i < mmsys->data->num_routes; i++)
 		if (cur == routes[i].from_comp && next == routes[i].to_comp)

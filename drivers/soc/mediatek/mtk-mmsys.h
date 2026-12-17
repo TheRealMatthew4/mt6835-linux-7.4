@@ -146,6 +146,7 @@ struct mtk_mmsys_driver_data {
 	const u32 num_resets;
 	const bool is_vppsys;
 	const u8 vsync_len;
+	const u16 bypass_mux_shadow_reg;
 };
 
 /*
