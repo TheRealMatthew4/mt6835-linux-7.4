@@ -9,6 +9,7 @@
  * parent device.
  */
 
+#include <linux/debugfs.h>
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/interrupt.h>
@@ -172,6 +173,35 @@ static const struct regmap_config mt6377_regmap_config = {
 	.fast_io = true,
 };
 
+/*
+ * HACK (bring-up only): /sys/kernel/debug/mt6377/{addr,value} reads one
+ * PMIC register at a time (write the address to addr, read value), without
+ * regmap debugfs's full-map dump, which would also read the
+ * read-to-clear interrupt status registers.
+ */
+static u32 mt6377_peek_addr;
+
+static int mt6377_peek_get(void *data, u64 *val)
+{
+	unsigned int v;
+	int ret;
+
+	ret = regmap_read(data, mt6377_peek_addr & 0xffff, &v);
+	if (ret)
+		return ret;
+	*val = v;
+	return 0;
+}
+DEFINE_DEBUGFS_ATTRIBUTE(mt6377_peek_fops, mt6377_peek_get, NULL, "0x%02llx\n");
+
+static void mt6377_peek_init(struct regmap *regmap)
+{
+	struct dentry *dir = debugfs_create_dir("mt6377", NULL);
+
+	debugfs_create_x32("addr", 0600, dir, &mt6377_peek_addr);
+	debugfs_create_file_unsafe("value", 0400, dir, regmap, &mt6377_peek_fops);
+}
+
 static int mt6377_probe(struct spmi_device *sdev)
 {
 	struct device *dev = &sdev->dev;
@@ -201,6 +231,8 @@ static int mt6377_probe(struct spmi_device *sdev)
 	ret = mt6377_irq_init(dev, regmap);
 	if (ret)
 		return ret;
+
+	mt6377_peek_init(regmap);
 
 	return devm_of_platform_populate(dev);
 }
