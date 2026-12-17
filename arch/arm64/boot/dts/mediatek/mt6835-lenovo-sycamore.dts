@@ -299,6 +299,20 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c9_pins>;
 	status = "okay";
+
+	/*
+	 * Chip ID 0xc0, which Bosch's BMA530 and BMA580 references do not
+	 * list; it behaves as the BMA5 family's plain accelerometer. The
+	 * matrix was found by turning the tablet through its four orientations.
+	 */
+	accelerometer@18 {
+		compatible = "bosch,bma530";
+		reg = <0x18>;
+		vdd-supply = <&mt6377_vio18>;
+		mount-matrix = "0", "-1", "0",
+			       "1", "0", "0",
+			       "0", "0", "1";
+	};
 };
 
 &mipi_tx0 {
@@ -488,7 +502,10 @@
 		regulators {
 			compatible = "mediatek,mt6377-regulator";
 
-			/* Always-on 1.8 V I/O rail: the panel's logic supply. */
+			/*
+			 * Always-on 1.8 V I/O rail: the panel's logic supply and
+			 * the accelerometer.
+			 */
 			mt6377_vio18: vio18 {
 				regulator-name = "vio18";
 				regulator-min-microvolt = <1800000>;
