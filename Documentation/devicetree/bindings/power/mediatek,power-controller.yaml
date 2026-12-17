@@ -60,6 +60,14 @@ properties:
     minItems: 1
     maxItems: 6
 
+  post-init-providers:
+    description:
+      Blocks among access-controllers that are only register maps, with no
+      driver of their own, which therefore never become available as
+      providers and must not hold up the power controller.
+    minItems: 1
+    maxItems: 6
+
 patternProperties:
   "^power-domain@[0-9a-f]+$":
     $ref: "#/$defs/power-domain-node"
