@@ -944,7 +944,13 @@ static void mtk_crtc_atomic_flush(struct drm_crtc *crtc,
 	struct mtk_crtc *mtk_crtc = to_mtk_crtc(crtc);
 	int i;
 
-	if (crtc->state->color_mgmt_changed)
+	/*
+	 * The colour blocks lose their tables when the display power domain
+	 * goes off, so program them again whenever the CRTC is (re)enabled,
+	 * not only when userspace changes them.
+	 */
+	if (crtc->state->color_mgmt_changed ||
+	    (crtc->state->active && drm_atomic_crtc_needs_modeset(crtc->state)))
 		for (i = 0; i < mtk_crtc->ddp_comp_nr; i++) {
 			mtk_ddp_gamma_set(mtk_crtc->ddp_comp[i], crtc->state);
 			mtk_ddp_ctm_set(mtk_crtc->ddp_comp[i], crtc->state);
