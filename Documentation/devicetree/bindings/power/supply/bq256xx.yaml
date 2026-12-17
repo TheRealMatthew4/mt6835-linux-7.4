@@ -26,14 +26,18 @@ description: |
 
 properties:
   compatible:
-    enum:
-      - ti,bq25600
-      - ti,bq25601
-      - ti,bq25600d
-      - ti,bq25601d
-      - ti,bq25611d
-      - ti,bq25618
-      - ti,bq25619
+    oneOf:
+      - enum:
+          - ti,bq25600
+          - ti,bq25601
+          - ti,bq25600d
+          - ti,bq25601d
+          - ti,bq25611d
+          - ti,bq25618
+          - ti,bq25619
+      - items:
+          - const: southchip,sc89601d
+          - const: ti,bq25601
 
   reg:
     maxItems: 1
@@ -86,6 +90,9 @@ allOf:
               - ti,bq25601
               - ti,bq25600d
               - ti,bq25601d
+          not:
+            contains:
+              const: southchip,sc89601d
     then:
       properties:
         ti,no-thermistor: false
