@@ -967,6 +967,26 @@
 			#thermal-sensor-cells = <1>;
 		};
 
+		/*
+		 * BTIF: the byte-stream link between the application processor
+		 * and the CONNSYS MCU (WMT/STP control and Bluetooth traffic),
+		 * with its two AP-DMA channels.
+		 */
+		btif: serial@1100c000 {
+			compatible = "mediatek,btif";
+			reg = <0 0x1100c000 0 0x1000>,	/* BTIF */
+			      <0 0x11300b00 0 0x80>,	/* AP-DMA TX channel */
+			      <0 0x11300b80 0 0x80>,	/* AP-DMA RX channel */
+			      <0 0x11036010 0 0x4>,	/* AP-DMA clock status */
+			      <0 0x11036a84 0 0x4>;	/* AP-DMA idle enable */
+			interrupts = <GIC_SPI 458 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 435 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 436 IRQ_TYPE_LEVEL_HIGH 0>;
+			clocks = <&pericfg_ao CLK_PERAO_BTIF_BCLK>,
+				 <&pericfg_ao CLK_PERAO_APDMA>;
+			clock-names = "btifc", "apdmac";
+		};
+
 		disp_pwm: pwm@1100e000 {
 			compatible = "mediatek,mt6835-disp-pwm";
 			reg = <0 0x1100e000 0 0x1000>;

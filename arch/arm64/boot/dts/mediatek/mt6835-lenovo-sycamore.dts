@@ -432,6 +432,38 @@
 				regulator-max-microvolt = <3000000>;
 				regulator-enable-ramp-delay = <680>;
 			};
+
+			/* CONNSYS supplies, switched by the CONNSYS driver. */
+			mt6377_vcn18: vcn18 {
+				regulator-name = "vcn18";
+				regulator-min-microvolt = <1700000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
+			mt6377_vcn33_1: vcn33-1 {
+				regulator-name = "vcn33_1";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			mt6377_vcn33_2: vcn33-2 {
+				regulator-name = "vcn33_2";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <3300000>;
+			};
+		};
+
+		/*
+		 * The CONNSYS driver's handle on this PMIC: its register map
+		 * (hardware-request control of the CONNSYS LDOs, the VS2 buck
+		 * feeding the external VCN13 LDO) and the CONNSYS supplies,
+		 * under the names that driver asks for.
+		 */
+		consys {
+			compatible = "mediatek,mt6377-consys";
+			mt6377_vcn18-supply = <&mt6377_vcn18>;
+			mt6377_vcn33_1-supply = <&mt6377_vcn33_1>;
+			mt6377_vcn33_2-supply = <&mt6377_vcn33_2>;
 		};
 
 		rtc {
