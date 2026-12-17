@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/mediatek,mt6835-mt6377-sound.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: MediaTek MT6835 ASoC sound card with the MT6377 codec
+
+maintainers:
+  - Haipeng Lin <jimmie.lin@gmail.com>
+
+allOf:
+  - $ref: sound-card-common.yaml#
+
+properties:
+  compatible:
+    const: mediatek,mt6835-mt6377-sound
+
+  audio-routing:
+    description:
+      Valid names could be the input or output widgets of audio components,
+      power supplies, MicBias of codec and the software switch.
+
+  audio-aux-devs:
+    description:
+      Analog components outside the DAI links, such as speaker amplifiers.
+
+  mediatek,platform:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: The phandle of the MT6835 audio front end.
+
+patternProperties:
+  "^dai-link-[0-9]+$":
+    type: object
+    description:
+      Container for dai-link level properties and CODEC sub-nodes.
+
+    properties:
+      link-name:
+        description:
+          The name of the back end dai-link whose codec this node sets.
+        enum:
+          - ADDA_BE
+
+      codec:
+        description: Holds subnode which indicates codec dai.
+        type: object
+        additionalProperties: false
+
+        properties:
+          sound-dai:
+            minItems: 1
+            maxItems: 2
+
+        required:
+          - sound-dai
+
+    additionalProperties: false
+
+    required:
+      - link-name
+
+required:
+  - compatible
+  - mediatek,platform
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    sound {
+        compatible = "mediatek,mt6835-mt6377-sound";
+        model = "mt6835-mt6377";
+        mediatek,platform = <&afe>;
+        audio-aux-devs = <&spk_amp0>, <&spk_amp1>;
+        audio-routing =
+            "Speaker 0 IN", "Receiver",
+            "Speaker 1 IN", "LINEOUT L",
+            "Speakers", "Speaker 0 OUT",
+            "Speakers", "Speaker 1 OUT",
+            "Headphones", "Headphone L",
+            "Headphones", "Headphone R";
+
+        dai-link-0 {
+            link-name = "ADDA_BE";
+
+            codec {
+                sound-dai = <&mt6377_codec 0>;
+            };
+        };
+    };
+...
