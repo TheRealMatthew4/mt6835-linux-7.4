@@ -389,6 +389,51 @@
 	};
 
 	/*
+	 * A subset of MediaTek's GPU table. The SoC allows up to 1.1 GHz, but
+	 * above 790 MHz the GPU SRAM supply would have to rise above 750 mV
+	 * with the GPU supply, which is not handled yet.
+	 */
+	gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-390000000 {
+			opp-hz = /bits/ 64 <390000000>;
+			opp-microvolt = <675000>;
+		};
+
+		opp-467000000 {
+			opp-hz = /bits/ 64 <467000000>;
+			opp-microvolt = <681250>;
+		};
+
+		opp-545000000 {
+			opp-hz = /bits/ 64 <545000000>;
+			opp-microvolt = <687500>;
+		};
+
+		opp-622000000 {
+			opp-hz = /bits/ 64 <622000000>;
+			opp-microvolt = <693750>;
+		};
+
+		opp-700000000 {
+			opp-hz = /bits/ 64 <700000000>;
+			opp-microvolt = <700000>;
+		};
+
+		opp-745000000 {
+			opp-hz = /bits/ 64 <745000000>;
+			opp-microvolt = <725000>;
+		};
+
+		opp-790000000 {
+			opp-hz = /bits/ 64 <790000000>;
+			opp-microvolt = <750000>;
+		};
+	};
+
+	/*
 	 * Passive trips throttle the CPU cluster the sensor sits in. The
 	 * critical trips sit below the bootloader's hardware protection
 	 * (113.5 C), which the LVTS driver leaves armed.
@@ -1212,6 +1257,9 @@
 			power-domains = <&spm MT6835_POWER_DOMAIN_MFG2>,
 					<&spm MT6835_POWER_DOMAIN_MFG3>;
 			power-domain-names = "core0", "core1";
+			operating-points-v2 = <&gpu_opp_table>;
+			assigned-clocks = <&topckgen CLK_TOP_MFG_PLL_SEL>;
+			assigned-clock-parents = <&topckgen CLK_TOP_MFGPLL>;
 			#cooling-cells = <2>;
 			status = "disabled";
 		};
