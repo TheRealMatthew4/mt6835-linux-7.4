@@ -407,6 +407,12 @@ EXPORT_SYMBOL_GPL(mtk_clk_unregister_muxes);
  * PLL clock is to be changed. The idea is to switch the parent to a
  * stable clock, such as the main oscillator, while the PLL frequency
  * stabilizes.
+ *
+ * Only a running mux is bypassed: with nothing consuming its output there
+ * is nothing to protect, and a glitch-free mux cannot switch between two
+ * stopped parents. Afterwards the mux returns to the parent the clock core
+ * has recorded, which differs from the one before the change when the rate
+ * change also re-parented the mux.
  */
 static int mtk_clk_mux_notifier_cb(struct notifier_block *nb,
 				   unsigned long event, void *_data)
@@ -414,16 +420,24 @@ static int mtk_clk_mux_notifier_cb(struct notifier_block *nb,
 	struct clk_notifier_data *data = _data;
 	struct clk_hw *hw = __clk_get_hw(data->clk);
 	struct mtk_mux_nb *mux_nb = to_mtk_mux_nb(nb);
-	int ret = 0;
+	int index, ret = 0;
 
 	switch (event) {
 	case PRE_RATE_CHANGE:
-		mux_nb->original_index = mux_nb->ops->get_parent(hw);
-		ret = mux_nb->ops->set_parent(hw, mux_nb->bypass_index);
+		mux_nb->bypassed = clk_hw_is_enabled(hw);
+		if (mux_nb->bypassed)
+			ret = mux_nb->ops->set_parent(hw, mux_nb->bypass_index);
 		break;
 	case POST_RATE_CHANGE:
 	case ABORT_RATE_CHANGE:
-		ret = mux_nb->ops->set_parent(hw, mux_nb->original_index);
+		if (!mux_nb->bypassed)
+			break;
+		mux_nb->bypassed = false;
+		index = clk_hw_get_parent_index(hw);
+		if (index < 0)
+			ret = index;
+		else
+			ret = mux_nb->ops->set_parent(hw, index);
 		break;
 	}
 
