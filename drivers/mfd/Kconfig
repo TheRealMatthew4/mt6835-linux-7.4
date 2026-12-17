@@ -1159,6 +1159,7 @@ config MFD_MT6377
 	depends on SPMI
 	depends on OF
 	select REGMAP_SPMI
+	select REGMAP_IRQ
 	help
 	  Say yes here to add support for the MediaTek MT6377, the main PMIC
 	  of MT6835 based devices, connected over SPMI. This driver sets up
