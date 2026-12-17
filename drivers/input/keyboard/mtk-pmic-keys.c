@@ -134,6 +134,18 @@ static const struct mtk_pmic_regs mt6359_regs = {
 	.key_release_irq = true,
 };
 
+/*
+ * MT6377 (SPMI): the long-press reset configuration is left as the
+ * bootloader set it, so there is no reset register.
+ */
+static const struct mtk_pmic_regs mt6377_regs = {
+	.keys_regs[MTK_PMIC_PWRKEY_INDEX] =
+		MTK_PMIC_KEYS_REGS(0x22, 0x2, 0x90f, 0x5, MTK_PMIC_PWRKEY_RST),
+	.keys_regs[MTK_PMIC_HOMEKEY_INDEX] =
+		MTK_PMIC_KEYS_REGS(0x22, 0x8, 0x90f, 0xa, MTK_PMIC_HOMEKEY_RST),
+	.key_release_irq = true,
+};
+
 struct mtk_pmic_keys_info {
 	struct mtk_pmic_keys *keys;
 	const struct mtk_pmic_keys_regs *regs;
@@ -163,6 +175,10 @@ static void mtk_pmic_keys_lp_reset_setup(struct mtk_pmic_keys *keys,
 	u32 long_press_mode, long_press_debounce;
 	u32 value, mask;
 	int error;
+
+	/* Without a reset register, leave long-press reset as it is. */
+	if (!regs->pmic_rst_reg)
+		return;
 
 	kregs_home = &regs->keys_regs[MTK_PMIC_HOMEKEY_INDEX];
 	kregs_pwr = &regs->keys_regs[MTK_PMIC_PWRKEY_INDEX];
@@ -317,6 +333,9 @@ static const struct of_device_id of_mtk_pmic_keys_match_tbl[] = {
 		.compatible = "mediatek,mt6359-keys",
 		.data = &mt6359_regs,
 	}, {
+		.compatible = "mediatek,mt6377-keys",
+		.data = &mt6377_regs,
+	}, {
 		/* sentinel */
 	}
 };
@@ -341,7 +360,13 @@ static int mtk_pmic_keys_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	keys->dev = &pdev->dev;
-	keys->regmap = pmic_chip->regmap;
+	/* SPMI PMIC cores keep their regmap on the parent device itself. */
+	if (pmic_chip)
+		keys->regmap = pmic_chip->regmap;
+	else
+		keys->regmap = dev_get_regmap(pdev->dev.parent, NULL);
+	if (!keys->regmap)
+		return -ENODEV;
 	mtk_pmic_regs = of_id->data;
 
 	keys->input_dev = input_dev = devm_input_allocate_device(keys->dev);
