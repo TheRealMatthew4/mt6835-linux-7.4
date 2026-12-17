@@ -111,6 +111,17 @@ config SND_SOC_MT7986_WM8960
 	  Select Y if you have such device.
 	  If unsure select "N".
 
+config SND_SOC_MT6835
+	tristate "ASoC support for MediaTek MT6835 chip"
+	depends on ARCH_MEDIATEK || COMPILE_TEST
+	select SND_SOC_MEDIATEK
+	help
+	  This adds ASoC platform driver support for the MediaTek MT6835
+	  (Dimensity 6300) audio front end, which can be used with other
+	  codecs.
+	  Select Y if you have such device.
+	  If unsure select "N".
+
 config SND_SOC_MT8173
 	tristate "ASoC support for Mediatek MT8173 chip"
 	depends on ARCH_MEDIATEK
