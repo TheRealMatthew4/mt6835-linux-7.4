@@ -44,6 +44,45 @@
 		.pcwibits = MT6835_INTEGER_BITS,				\
 	}
 
+/* A PLL whose post-divider follows a frequency table. */
+#define PLL_DIV(_id, _name, _reg, _pwr_reg, _en_mask, _flags,		\
+		_rst_bar_mask, _pd_reg, _pd_shift, _tuner_reg,		\
+		_tuner_en_reg, _tuner_en_bit, _pcw_reg, _pcwbits,	\
+		_div_table) {						\
+		.id = _id,							\
+		.name = _name,							\
+		.reg = _reg,							\
+		.pwr_reg = _pwr_reg,						\
+		.en_mask = _en_mask,						\
+		.flags = _flags,						\
+		.rst_bar_mask = _rst_bar_mask,					\
+		.fmax = MT6835_PLL_FMAX,					\
+		.fmin = MT6835_PLL_FMIN,					\
+		.pd_reg = _pd_reg,						\
+		.pd_shift = _pd_shift,						\
+		.tuner_reg = _tuner_reg,					\
+		.tuner_en_reg = _tuner_en_reg,					\
+		.tuner_en_bit = _tuner_en_bit,					\
+		.pcw_reg = _pcw_reg,						\
+		.pcwbits = _pcwbits,						\
+		.pcwibits = MT6835_INTEGER_BITS,				\
+		.div_table = _div_table,					\
+	}
+
+/*
+ * mfgpll (GPU) post-dividers by output frequency, as MediaTek's GPU driver
+ * chooses them: the VCO stays well above its minimum, e.g. 790 MHz runs
+ * from a 3160 MHz VCO divided by 4 rather than 1580 MHz divided by 2.
+ */
+static const struct mtk_pll_div_table mfgpll_div_table[] = {
+	{ .div = 0, .freq = MT6835_PLL_FMAX },
+	{ .div = 1, .freq = 1900000000 },
+	{ .div = 2, .freq = 950000000 },
+	{ .div = 3, .freq = 475000000 },
+	{ .div = 4, .freq = 237500000 },
+	{ } /* sentinel */
+};
+
 /*
  * armpll_ll, armpll_bl, ccipll, mainpll and mpll feed the CPUs, the
  * interconnect and DRAM: always on (PLL_AO).
@@ -70,9 +109,9 @@ static const struct mtk_pll_data plls[] = {
 	PLL(CLK_APMIXED_MMPLL, "mmpll", 0x3b0, 0x3bc, 0xff000000,
 	    HAVE_RST_BAR, BIT(23), 0x3b4, 24,
 	    0, 0, 0, 0x3b4, 22),
-	PLL(CLK_APMIXED_MFGPLL, "mfgpll", 0x3c0, 0x3cc, 0,
-	    0, 0, 0x3c4, 24,
-	    0, 0, 0, 0x3c4, 22),
+	PLL_DIV(CLK_APMIXED_MFGPLL, "mfgpll", 0x3c0, 0x3cc, 0,
+		0, 0, 0x3c4, 24,
+		0, 0, 0, 0x3c4, 22, mfgpll_div_table),
 	PLL(CLK_APMIXED_TVDPLL, "tvdpll", 0x248, 0x254, 0,
 	    0, 0, 0x24c, 24,
 	    0, 0, 0, 0x24c, 22),
