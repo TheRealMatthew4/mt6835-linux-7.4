@@ -150,15 +150,38 @@
 &spmi {
 	status = "okay";
 
-	pmic@4 {
+	pmic: pmic@4 {
 		compatible = "mediatek,mt6377";
 		reg = <0x4 SPMI_USID>;
+		interrupts = <0x4 0 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
 		#address-cells = <1>;
 		#size-cells = <0>;
 
 		pmic_adc: adc {
 			compatible = "mediatek,mt6377-auxadc";
 			#io-channel-cells = <1>;
+		};
+
+		/* The PMIC's "home" key input is the volume-down button. */
+		keys {
+			compatible = "mediatek,mt6377-keys";
+			interrupts-extended = <&pmic 56 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 58 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 57 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 59 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "powerkey", "powerkey_r",
+					  "homekey", "homekey_r";
+
+			key-power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
+
+			key-volume-down {
+				linux,keycodes = <KEY_VOLUMEDOWN>;
+			};
 		};
 
 		/*
