@@ -1072,7 +1072,20 @@
 			maximum-speed = "high-speed";
 			/* VBUS is not routed to the controller. */
 			mediatek,force-vbus;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
 			status = "disabled";
+
+			usb_host: usb@11200000 {
+				compatible = "mediatek,mt6835-xhci", "mediatek,mtk-xhci";
+				reg = <0 0x11200000 0 0x1000>;
+				reg-names = "mac";
+				interrupts = <GIC_SPI 385 IRQ_TYPE_LEVEL_HIGH 0>;
+				clocks = <&pericfg_ao CLK_PERAO_USB_XHCI>;
+				clock-names = "sys_ck";
+				status = "disabled";
+			};
 		};
 
 		i2c10: i2c@11280000 {
