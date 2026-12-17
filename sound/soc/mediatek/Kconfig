@@ -122,6 +122,17 @@ config SND_SOC_MT6835
 	  Select Y if you have such device.
 	  If unsure select "N".
 
+config SND_SOC_MT6835_MT6377
+	tristate "ASoC audio driver for MT6835 with the MT6377 codec"
+	depends on SND_SOC_MT6835
+	depends on MFD_MT6377 || COMPILE_TEST
+	select SND_SOC_MT6377
+	help
+	  This adds the ASoC machine driver for MediaTek MT6835 boards
+	  with the MT6377 PMIC audio codec.
+	  Select Y if you have such device.
+	  If unsure select "N".
+
 config SND_SOC_MT8173
 	tristate "ASoC support for Mediatek MT8173 chip"
 	depends on ARCH_MEDIATEK

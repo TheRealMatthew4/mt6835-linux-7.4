@@ -9,3 +9,5 @@ snd-soc-mt6835-afe-y := \
 
 obj-$(CONFIG_SND_SOC_MT6835) += snd-soc-mt6835-afe.o
 
+# machine driver
+obj-$(CONFIG_SND_SOC_MT6835_MT6377) += mt6835-mt6377.o
