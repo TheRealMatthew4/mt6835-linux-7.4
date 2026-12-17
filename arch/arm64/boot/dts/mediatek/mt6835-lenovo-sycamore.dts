@@ -409,6 +409,31 @@
 	status = "okay";
 };
 
+/* microSD slot, in the SIM/microSD tray */
+&mmc1 {
+	pinctrl-names = "default", "state_uhs";
+	pinctrl-0 = <&mmc1_pins>;
+	pinctrl-1 = <&mmc1_pins>;
+	bus-width = <4>;
+	max-frequency = <200000000>;
+	cap-sd-highspeed;
+	sd-uhs-sdr12;
+	sd-uhs-sdr25;
+	sd-uhs-sdr50;
+	sd-uhs-sdr104;
+	sd-uhs-ddr50;
+	/*
+	 * The switch senses the tray, not the card: high with the tray in,
+	 * with or without a card in it.
+	 */
+	cd-gpios = <&pio 14 GPIO_ACTIVE_HIGH>;
+	no-mmc;
+	no-sdio;
+	vmmc-supply = <&mt6377_vmch>;
+	vqmmc-supply = <&mt6377_vmc>;
+	status = "okay";
+};
+
 &pio {
 	charger_int_pins: charger-int-pins {
 		pins-int {
@@ -471,6 +496,25 @@
 			pinmux = <PINMUX_GPIO145__FUNC_SCL9>,
 				 <PINMUX_GPIO146__FUNC_SDA9>;
 			bias-pull-up;
+		};
+	};
+
+	mmc1_pins: mmc1-pins {
+		pins-cmd-dat {
+			pinmux = <PINMUX_GPIO74__FUNC_MSDC1_CMD>,
+				 <PINMUX_GPIO75__FUNC_MSDC1_DAT0>,
+				 <PINMUX_GPIO76__FUNC_MSDC1_DAT1>,
+				 <PINMUX_GPIO77__FUNC_MSDC1_DAT2>,
+				 <PINMUX_GPIO78__FUNC_MSDC1_DAT3>;
+			input-enable;
+			drive-strength = <12>;
+			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+		};
+
+		pins-clk {
+			pinmux = <PINMUX_GPIO73__FUNC_MSDC1_CLK>;
+			drive-strength = <8>;
+			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
 		};
 	};
 
@@ -645,6 +689,22 @@
 			mt6377_vemc: vemc {
 				regulator-name = "vemc";
 				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-enable-ramp-delay = <680>;
+			};
+
+			/* microSD card supply */
+			mt6377_vmch: vmch {
+				regulator-name = "vmch";
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+				regulator-enable-ramp-delay = <680>;
+			};
+
+			/* microSD I/O supply: 3.0 V, or 1.8 V in UHS modes */
+			mt6377_vmc: vmc {
+				regulator-name = "vmc";
+				regulator-min-microvolt = <1800000>;
 				regulator-max-microvolt = <3000000>;
 				regulator-enable-ramp-delay = <680>;
 			};
