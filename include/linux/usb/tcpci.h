@@ -208,6 +208,11 @@ struct tcpci;
  * @set_orientation:
  *		Optional; Enable setting the connector orientation
  *		CONFIG_STANDARD_OUTPUT (0x18) bit0.
+ * @keep_both_cc_terminated:
+ *		Optional; Once attached, terminate the unused CC pin like the
+ *		active one instead of opening it, for port controllers that
+ *		stop reporting the partner's termination with a single CC pin
+ *		terminated. The port cannot source VCONN then.
  */
 struct tcpci_data {
 	struct regmap *regmap;
@@ -216,6 +221,7 @@ struct tcpci_data {
 	unsigned char vbus_vsafe0v:1;
 	unsigned char cable_comm_capable:1;
 	unsigned char set_orientation:1;
+	unsigned char keep_both_cc_terminated:1;
 
 	int (*init)(struct tcpci *tcpci, struct tcpci_data *data);
 	int (*set_vconn)(struct tcpci *tcpci, struct tcpci_data *data,

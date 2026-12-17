@@ -254,7 +254,7 @@ static int tcpci_set_polarity(struct tcpc_dev *tcpc,
 			      enum typec_cc_polarity polarity)
 {
 	struct tcpci *tcpci = tcpc_to_tcpci(tcpc);
-	unsigned int reg;
+	unsigned int reg, term;
 	int ret;
 	enum typec_cc_status cc1, cc2;
 
@@ -298,9 +298,20 @@ static int tcpci_set_polarity(struct tcpc_dev *tcpc,
 	}
 
 	if (polarity == TYPEC_POLARITY_CC2)
-		reg |= FIELD_PREP(TCPC_ROLE_CTRL_CC1, TCPC_ROLE_CTRL_CC_OPEN);
+		term = FIELD_GET(TCPC_ROLE_CTRL_CC2, reg);
 	else
+		term = FIELD_GET(TCPC_ROLE_CTRL_CC1, reg);
+
+	if (tcpci->data->keep_both_cc_terminated) {
+		/* Terminate the unused CC pin like the active one */
+		reg &= ~(TCPC_ROLE_CTRL_CC1 | TCPC_ROLE_CTRL_CC2);
+		reg |= FIELD_PREP(TCPC_ROLE_CTRL_CC1, term) |
+		       FIELD_PREP(TCPC_ROLE_CTRL_CC2, term);
+	} else if (polarity == TYPEC_POLARITY_CC2) {
+		reg |= FIELD_PREP(TCPC_ROLE_CTRL_CC1, TCPC_ROLE_CTRL_CC_OPEN);
+	} else {
 		reg |= FIELD_PREP(TCPC_ROLE_CTRL_CC2, TCPC_ROLE_CTRL_CC_OPEN);
+	}
 	ret = regmap_write(tcpci->regmap, TCPC_ROLE_CTRL, reg);
 	if (ret < 0)
 		return ret;
