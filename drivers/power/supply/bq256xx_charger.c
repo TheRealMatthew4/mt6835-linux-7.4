@@ -165,7 +165,7 @@
 /**
  * struct bq256xx_init_data -
  * @ichg: fast charge current
- * @iindpm: input current limit
+ * @iindpm: input current limit, 0 to keep the one the charger set
  * @vbatreg: charge voltage
  * @iterm: termination current
  * @iprechg: precharge current
@@ -1828,9 +1828,12 @@ static int bq256xx_hw_init(struct bq256xx_device *bq)
 	if (ret)
 		return ret;
 
-	ret = bq->chip_info->bq256xx_set_iindpm(bq, bq->init_data.iindpm);
-	if (ret)
-		return ret;
+	if (bq->init_data.iindpm) {
+		ret = bq->chip_info->bq256xx_set_iindpm(bq,
+							bq->init_data.iindpm);
+		if (ret)
+			return ret;
+	}
 
 	ret = bq->chip_info->bq256xx_set_ichg(bq,
 				bq->chip_info->bq256xx_def_ichg);
@@ -1886,11 +1889,16 @@ static int bq256xx_parse_dt(struct bq256xx_device *bq,
 	if (ret)
 		bq->init_data.vindpm = bq->chip_info->bq256xx_def_vindpm;
 
+	/*
+	 * Without a limit from the firmware, keep the one the charger chose:
+	 * it sets the limit itself from its input source detection (D+/D- or
+	 * the PSEL pin) whenever an input is plugged in.
+	 */
 	ret = device_property_read_u32(bq->dev,
 				       "input-current-limit-microamp",
 				       &bq->init_data.iindpm);
 	if (ret)
-		bq->init_data.iindpm = bq->chip_info->bq256xx_def_iindpm;
+		bq->init_data.iindpm = 0;
 
 	bq->init_data.ts_ignore = device_property_read_bool(bq->dev, "ti,no-thermistor");
 
