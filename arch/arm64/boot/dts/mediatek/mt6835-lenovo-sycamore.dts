@@ -168,6 +168,15 @@
 		reg = <0x4 SPMI_USID>;
 		#address-cells = <1>;
 		#size-cells = <0>;
+
+		/*
+		 * No outputs described yet: the driver only reads back their
+		 * state, and outputs described without consumers would be
+		 * switched off once the driver can do so.
+		 */
+		regulators {
+			compatible = "mediatek,mt6377-regulator";
+		};
 	};
 };
 
