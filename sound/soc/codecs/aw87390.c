@@ -253,13 +253,13 @@ static int aw87390_request_firmware_file(struct aw87390 *aw87390)
 
 	aw87390->aw_pa->fw_status = AW87390_DEV_FW_FAILED;
 
-	ret = request_firmware(&cont, AW87390_ACF_FILE, aw87390->aw_pa->dev);
+	ret = request_firmware(&cont, aw87390->fw_name, aw87390->aw_pa->dev);
 	if (ret)
 		return dev_err_probe(aw87390->aw_pa->dev, ret,
-					"load [%s] failed!\n", AW87390_ACF_FILE);
+					"load [%s] failed!\n", aw87390->fw_name);
 
 	dev_dbg(aw87390->aw_pa->dev, "loaded %s - size: %zu\n",
-			AW87390_ACF_FILE, cont ? cont->size : 0);
+			aw87390->fw_name, cont ? cont->size : 0);
 
 	aw87390->aw_cfg = devm_kzalloc(aw87390->aw_pa->dev,
 				struct_size(aw87390->aw_cfg, data, cont->size), GFP_KERNEL);
@@ -271,7 +271,7 @@ static int aw87390_request_firmware_file(struct aw87390 *aw87390)
 
 	ret = aw88395_dev_load_acf_check(aw87390->aw_pa, aw87390->aw_cfg);
 	if (ret) {
-		dev_err(aw87390->aw_pa->dev, "load [%s] failed!\n", AW87390_ACF_FILE);
+		dev_err(aw87390->aw_pa->dev, "load [%s] failed!\n", aw87390->fw_name);
 		return ret;
 	}
 
@@ -480,6 +480,9 @@ static void aw87390_parse_channel_dt(struct aw87390 *aw87390)
 	of_property_read_u32(np, "awinic,audio-channel", &channel_value);
 
 	aw_dev->channel = channel_value;
+
+	aw87390->fw_name = AW87390_ACF_FILE;
+	of_property_read_string(np, "firmware-name", &aw87390->fw_name);
 }
 
 static int aw87390_init(struct aw87390 *aw87390, struct i2c_client *i2c, struct regmap *regmap)
@@ -562,6 +565,15 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 	if (ret)
 		return ret;
 
+	/*
+	 * The AW87391 comes out of a soft reset with every SYSCTRL enable
+	 * set except the master one; clear them all so the amplifier stays
+	 * fully powered down until a stream starts.
+	 */
+	ret = regmap_write(aw87390->regmap, AW87390_SYSCTRL_REG, AW87390_POWER_DOWN_VALUE);
+	if (ret)
+		return ret;
+
 	switch (aw87390->aw_pa->chip_id) {
 	case AW87390_CHIP_ID:
 		ret = devm_snd_soc_register_component(&i2c->dev,
@@ -586,6 +598,8 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 
 static const struct of_device_id aw87390_of_match[] = {
 	{ .compatible = "awinic,aw87390" },
+	/* Register sequences come from the ACF firmware file, as on the AW87390 */
+	{ .compatible = "awinic,aw87391", .data = &soc_codec_dev_aw87390 },
 	{ .compatible = "anbernic,rgds-amp", .data = &soc_codec_dev_anbernic_rgds },
 	{},
 };

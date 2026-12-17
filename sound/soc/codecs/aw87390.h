@@ -166,6 +166,7 @@ struct aw87390 {
 	struct regmap *regmap;
 	struct aw_container *aw_cfg;
 	struct regulator *vdd_reg;
+	const char *fw_name;
 };
 
 #endif
