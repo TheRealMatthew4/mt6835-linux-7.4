@@ -179,7 +179,9 @@
 			"Speakers", "Speaker 2 OUT",
 			"Speakers", "Speaker 3 OUT",
 			"Headphones", "Headphone L",
-			"Headphones", "Headphone R";
+			"Headphones", "Headphone R",
+			"AIN0", "Internal Mic",
+			"AIN1", "Headset Mic";
 
 		dai-link-0 {
 			link-name = "ADDA_BE";
@@ -595,7 +597,7 @@
 			interrupt-names = "accdet", "accdet-eint0";
 			io-channels = <&pmic_adc MT6377_AUXADC_ACCDET>;
 			io-channel-names = "accdet";
-			/* three AC-coupled analog microphones */
+			/* AC-coupled analog inputs: AIN0 built-in mic, AIN1 headset mic, AIN2 unused */
 			mediatek,mic-type-0 = <1>;
 			mediatek,mic-type-1 = <1>;
 			mediatek,mic-type-2 = <1>;
