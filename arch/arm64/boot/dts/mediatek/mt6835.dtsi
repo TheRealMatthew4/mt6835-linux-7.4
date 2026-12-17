@@ -425,6 +425,8 @@
 			interrupts = <GIC_SPI 384 IRQ_TYPE_LEVEL_HIGH 0>;
 			phys = <&u2port0 PHY_TYPE_USB2>;
 			maximum-speed = "high-speed";
+			/* VBUS is not routed to the controller. */
+			mediatek,force-vbus;
 			status = "disabled";
 		};
 
