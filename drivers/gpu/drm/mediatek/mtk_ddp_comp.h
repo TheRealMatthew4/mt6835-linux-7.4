@@ -25,6 +25,7 @@ struct drm_dsc_config;
 enum mtk_ddp_comp_type {
 	MTK_DISP_AAL,
 	MTK_DISP_BLS,
+	MTK_DISP_C3D,
 	MTK_DISP_CCORR,
 	MTK_DISP_COLOR,
 	MTK_DISP_DITHER,
