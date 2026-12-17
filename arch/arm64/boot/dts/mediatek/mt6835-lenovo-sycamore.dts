@@ -14,6 +14,33 @@
 	chassis-type = "tablet";
 	compatible = "lenovo,sycamore", "mediatek,mt6835";
 
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * LK leaves the panel running from this buffer: three pages of
+		 * 1600x2560, each row padded to a multiple of 32 pixels (no
+		 * padding at this width), 4 bytes per pixel. This describes the
+		 * first page only, on the unverified assumption that it is the
+		 * one being scanned out.
+		 *
+		 * LK reserves the buffer itself but leaves it in the linear map,
+		 * and halts if the DTB reserves an overlapping range, so the
+		 * kernel needs "mtk_lk_fb_nomap" (CONFIG_MTK_LK_FB_NOMAP) for
+		 * this node to be usable.
+		 */
+		framebuffer0: framebuffer@fcf2b000 {
+			compatible = "simple-framebuffer";
+			reg = <0 0xfcf2b000 0 (1600 * 2560 * 4)>;
+			width = <1600>;
+			height = <2560>;
+			stride = <(1600 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
 	/* 8 GiB; the bootloader rewrites this from the DRAM it detected. */
 	memory@40000000 {
 		device_type = "memory";
