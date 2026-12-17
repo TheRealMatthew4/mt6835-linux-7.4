@@ -636,11 +636,15 @@ static void mtk_dsi_ps_control_dsc(struct mtk_dsi *dsi, bool config_vact)
 	/* Word count */
 	ps_wc = FIELD_PREP(DSI_PS_WC, dsi->dsc->slice_count * dsi->dsc->slice_chunk_size);
 
-	if (config_vact) {
+	/*
+	 * The clock lane's HS word count stays at its reset value, as
+	 * MediaTek's own driver leaves it with DSC panels: limiting it to the
+	 * compressed payload drops the (non-continuous) clock lane to LP
+	 * before the line's blanking packets have gone out.
+	 */
+	if (config_vact)
 		writel(FIELD_PREP(VACT_NL, dsi->vm.vactive),
 		       dsi->regs + reg_main[DSI_VACT_NL]);
-		writel(ps_wc, dsi->regs + reg_main[DSI_HSTX_CKL_WC]);
-	}
 
 	/* Always use DSC Pixel Stream type */
 	writel(ps_wc | FIELD_PREP(DSI_PS_SEL, COMPRESSED_PS_DSC),
