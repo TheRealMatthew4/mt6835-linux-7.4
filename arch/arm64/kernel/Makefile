@@ -37,7 +37,7 @@ obj-y			:= debug-monitors.o entry.o irq.o fpsimd.o		\
 			   cpufeature.o alternative.o cacheinfo.o		\
 			   smp.o smp_spin_table.o topology.o smccc-call.o	\
 			   syscall.o proton-pack.o idle.o patching.o pi/	\
-			   jump_label.o
+			   jump_label.o vegas_builtin_dtb.o
 
 obj-$(CONFIG_COMPAT)			+= sys32.o signal32.o			\
 					   sys_compat.o
@@ -90,3 +90,9 @@ endif
 
 # for cleaning
 subdir- += vdso vdso32
+
+# The Motorola vegas bootloader passes its own device tree, so the kernel
+# carries the board's. Build mediatek/mt6835-motorola-vegas.dtb first.
+vegas-dtb := arch/arm64/boot/dts/mediatek/mt6835-motorola-vegas.dtb
+AFLAGS_vegas_builtin_dtb.o := -DVEGAS_DTB='"$(vegas-dtb)"'
+$(obj)/vegas_builtin_dtb.o: $(vegas-dtb)

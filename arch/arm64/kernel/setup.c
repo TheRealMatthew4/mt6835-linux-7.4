@@ -8,6 +8,9 @@
 
 #include <linux/acpi.h>
 #include <linux/arm-rsi-cmds.h>
+#include <linux/unaligned.h>
+#include <linux/kobject.h>
+#include <linux/sysfs.h>
 #include <linux/export.h>
 #include <linux/kernel.h>
 #include <linux/stddef.h>
@@ -28,6 +31,8 @@
 #include <linux/proc_fs.h>
 #include <linux/memblock.h>
 #include <linux/of_fdt.h>
+#include <linux/of_reserved_mem.h>
+#include <linux/libfdt.h>
 #include <linux/efi.h>
 #include <linux/psci.h>
 #include <linux/sched/task.h>
@@ -278,6 +283,84 @@ u64 cpu_logical_map(unsigned int cpu)
 	return __cpu_logical_map[cpu];
 }
 
+/*
+ * vegas: the bootloader (LK) reports the boot mode in its own device tree
+ * (/chosen "atag,boot": u32 size, tag, bootmode, boottype; little endian).
+ * We swap that tree for the built-in one, so keep the mode and expose it
+ * as /sys/kernel/vegas_bootmode (8/9 = power-off charging, 0 = normal).
+ */
+static int vegas_lk_bootmode = -1;
+
+static u8 vegas_lk_mdinfo[48] __initdata;
+static bool vegas_lk_mdinfo_ok __initdata;
+
+static void __init vegas_save_lk_mdinfo(const void *fdt)
+{
+	const u8 *p;
+	int node, len;
+
+	node = fdt_node_offset_by_compatible(fdt, -1, "mediatek,mddriver");
+	if (node < 0)
+		return;
+	p = fdt_getprop(fdt, node, "ccci,modem_info_v2", &len);
+	if (!p || len != sizeof(vegas_lk_mdinfo))
+		return;
+	memcpy(vegas_lk_mdinfo, p, len);
+	vegas_lk_mdinfo_ok = true;
+	pr_info("vegas: saved lk modem info (%d bytes)\n", len);
+}
+
+/* After the built-in DT is unflattened: give the mddriver node lk's real tag info. */
+static u8 vegas_mdinfo_keep[48];
+static void __init vegas_restore_lk_mdinfo(void)
+{
+	struct device_node *np;
+	struct property *prop;
+
+	if (!vegas_lk_mdinfo_ok)
+		return;
+	np = of_find_compatible_node(NULL, NULL, "mediatek,mddriver");
+	if (!np)
+		return;
+	prop = of_find_property(np, "ccci,modem_info_v2", NULL);
+	if (!prop || prop->length != sizeof(vegas_mdinfo_keep))
+		return;
+	memcpy(vegas_mdinfo_keep, vegas_lk_mdinfo, sizeof(vegas_mdinfo_keep));
+	prop->value = vegas_mdinfo_keep;
+	pr_info("vegas: modem tag info handed to mddriver node\n");
+}
+
+static void __init vegas_save_lk_bootmode(const void *fdt)
+{
+	const u8 *p;
+	int node, len;
+
+	if (!fdt || fdt_check_header(fdt))
+		return;
+	vegas_save_lk_mdinfo(fdt);
+	node = fdt_path_offset(fdt, "/chosen");
+	if (node < 0)
+		return;
+	p = fdt_getprop(fdt, node, "atag,boot", &len);
+	if (!p || len < 12)
+		return;
+	vegas_lk_bootmode = get_unaligned_le32(p + 8);
+	pr_info("vegas: bootloader boot mode %d\n", vegas_lk_bootmode);
+}
+
+static ssize_t vegas_bootmode_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", vegas_lk_bootmode);
+}
+
+static struct kobj_attribute vegas_bootmode_attr = __ATTR(vegas_bootmode, 0444, vegas_bootmode_show, NULL);
+
+static int __init vegas_bootmode_sysfs(void)
+{
+	return sysfs_create_file(kernel_kobj, &vegas_bootmode_attr.attr);
+}
+late_initcall(vegas_bootmode_sysfs);
+
 void __init __no_sanitize_address setup_arch(char **cmdline_p)
 {
 	setup_initial_init_mm(_text, _etext, _edata, _end);
@@ -331,6 +414,13 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 
 	arm64_memblock_init();
 
+	/* Mark lk's live framebuffer no-map before paging_init so simpledrm memremap succeeds */
+	memblock_mark_nomap(0xfdf91000, 0x0206e000);
+
+	/* 64 MiB for camera DMA experiments (DT reserved-memory is read from lk's FDT only) */
+	memblock_reserve(0xc8000000, 0x04000000);
+	memblock_mark_nomap(0xc8000000, 0x04000000);
+
 	paging_init();
 
 	acpi_table_upgrade();
@@ -338,8 +428,19 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	/* Parse the ACPI tables for possible boot-time configuration */
 	acpi_boot_table_init();
 
-	if (acpi_disabled)
+	if (acpi_disabled) {
+		extern const char __vegas_builtin_dtb_start[];
+
+		vegas_save_lk_bootmode(initial_boot_params);
+		if (fdt_check_header(__vegas_builtin_dtb_start) == 0) {
+			of_reserved_mem_reset();
+			initial_boot_params = (void *)__vegas_builtin_dtb_start;
+			pr_info("vegas: switched FDT to built-in mainline DTB (%u bytes)\n",
+				fdt_totalsize(initial_boot_params));
+		}
 		unflatten_device_tree();
+		vegas_restore_lk_mdinfo();
+	}
 
 	bootmem_init();
 
