@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * Motorola Moto G Power 2026 (XT2617V, codename "vegas"), minimal board file
+ * for the Linux 7.4 port: display, touch and a USB gadget for logs.
+ *
+ * Built on Haipeng Lin's MT6835 SoC and MT6377 PMIC support
+ * (github.com/jimmielin/xt2575-mainline-linux); the structure follows his
+ * mt6835-lenovo-sycamore.dts. Pin and GPIO numbers are this phone's own,
+ * taken from the vendor device tree.
+ */
+
+/dts-v1/;
+
+#include "mt6835.dtsi"
+
+#include "mt6835-pinfunc.h"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/spmi/spmi.h>
+
+/ {
+	model = "Motorola Moto G Power 2026 (vegas / XT2617V)";
+	chassis-type = "handset";
+	compatible = "motorola,vegas", "mediatek,mt6835";
+
+	aliases {
+		i2c6 = &i2c6;
+	};
+
+	/* The bootloader rewrites this from the DRAM it detected. */
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0 0x40000000 0 0x40000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		ramoops@48090000 {
+			compatible = "ramoops";
+			reg = <0x0 0x48090000 0x0 0x000e0000>;
+			console-size = <0x40000>;
+			pmsg-size = <0x10000>;
+			no-map;
+		};
+	};
+};
+
+&dsi0 {
+	/* The bootloader's D-PHY timing words (TIMECON0..3) */
+	mediatek,phy-timecon = <0x0c140a0c 0x1337102c 0x0b290103 0x00121409>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	/* TXD FT8725 panel: 1080x2388, DSC, 120 Hz */
+	panel: panel@0 {
+		compatible = "txd,ft8725-vdo-fhd-120hz";
+		reg = <0>;
+		reset-gpios = <&pio 86 GPIO_ACTIVE_LOW>;
+		vio-supply = <&mt6377_vio18>;
+		avdd-supply = <&lcd_bias_pos>;
+		avee-supply = <&lcd_bias_neg>;
+		backlight = <&backlight>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+	};
+};
+
+&dsi_out {
+	remote-endpoint = <&panel_in>;
+};
+
+&mipi_tx0 {
+	status = "okay";
+};
+
+/*
+ * Not our backlight (that is the I2C AW99703), but the 7.4 display path
+ * counts the PWM block as one of its stages and only comes up when it exists.
+ */
+&disp_pwm {
+	status = "okay";
+};
+
+/* Panel bias supply and backlight */
+&i2c6 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c6_pins>;
+	status = "okay";
+
+	backlight: backlight@36 {
+		compatible = "awinic,aw99703-bl", "ktd,ktd3136";
+		reg = <0x36>;
+		hwen-gpios = <&pio 151 GPIO_ACTIVE_HIGH>;
+	};
+
+	/*
+	 * The panel's +/-5.5 V bias, an OCP2138 with the TPS65132 register
+	 * layout (the vendor driver writes 0x0f to both voltage registers).
+	 */
+	lcd-bias@3e {
+		compatible = "ti,tps65132";
+		reg = <0x3e>;
+
+		lcd_bias_pos: outp {
+			regulator-name = "lcd_bias_pos";
+			regulator-min-microvolt = <5500000>;
+			regulator-max-microvolt = <5500000>;
+			enable-gpios = <&pio 150 GPIO_ACTIVE_HIGH>;
+		};
+
+		lcd_bias_neg: outn {
+			regulator-name = "lcd_bias_neg";
+			regulator-min-microvolt = <5500000>;
+			regulator-max-microvolt = <5500000>;
+			enable-gpios = <&pio 124 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+/* The FT8725's touch part */
+&spi3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi3_pins>, <&touch_pins>;
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "focaltech,ft8725";
+		reg = <0>;
+		spi-max-frequency = <6000000>;
+		interrupt-parent = <&pio>;
+		interrupts = <4 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&pio 147 GPIO_ACTIVE_LOW>;
+		touchscreen-size-x = <1079>;
+		touchscreen-size-y = <2387>;
+	};
+};
+
+/* USB gadget for logs */
+&ssusb {
+	dr_mode = "peripheral";
+	mediatek,force-vbus;
+	status = "okay";
+};
+
+&u3phy {
+	status = "okay";
+};
+
+&u2port0 {
+	status = "okay";
+};
+
+&pio {
+	i2c6_pins: i2c6-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO139__FUNC_SCL6>,
+				 <PINMUX_GPIO140__FUNC_SDA6>;
+			bias-pull-up;
+		};
+	};
+
+	spi3_pins: spi3-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO68__FUNC_SPI3_CLK>,
+				 <PINMUX_GPIO69__FUNC_SPI3_CSB>,
+				 <PINMUX_GPIO70__FUNC_SPI3_MO>,
+				 <PINMUX_GPIO71__FUNC_SPI3_MI>;
+		};
+	};
+
+	touch_pins: touch-pins {
+		pins-irq {
+			pinmux = <PINMUX_GPIO4__FUNC_GPIO4>;
+			input-enable;
+		};
+
+		pins-rst {
+			pinmux = <PINMUX_GPIO147__FUNC_GPIO147>;
+			output-high;
+		};
+	};
+};
+
+&spmi {
+	status = "okay";
+
+	pmic: pmic@4 {
+		compatible = "mediatek,mt6377";
+		reg = <0x4 SPMI_USID>;
+		interrupts = <0x4 0 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-controller;
+		#interrupt-cells = <2>;
+
+		/*
+		 * Only outputs with a consumer are described: outputs described
+		 * without one would be switched off once the driver can do so.
+		 */
+		keys {
+			compatible = "mediatek,mt6377-keys";
+			interrupts-extended = <&pmic 56 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 58 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 57 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 59 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "powerkey", "powerkey_r",
+					  "homekey", "homekey_r";
+
+			key-power {
+				linux,keycodes = <KEY_POWER>;
+				wakeup-source;
+			};
+
+			key-volume-down {
+				linux,keycodes = <KEY_VOLUMEDOWN>;
+			};
+		};
+
+		rtc {
+			compatible = "mediatek,mt6377-rtc";
+			interrupts = <96 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
+		regulators {
+			compatible = "mediatek,mt6377-regulator";
+
+			/* Always-on 1.8 V I/O rail: the panel's logic supply */
+			mt6377_vio18: vio18 {
+				regulator-name = "vio18";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+				regulator-always-on;
+			};
+		};
+	};
+};
+
+/*
+ * On this phone the hypervisor owns the multimedia IOMMU's page table, so a
+ * Linux-managed translation faults on every scanout fetch (the same blocker
+ * as the 6.19 deep-sleep attempt). Gate 1 scans out by physical address, as
+ * the bootloader left the larbs. Deep sleep (Gate 2) needs this solved.
+ */
+&ovl0 {
+};
+
+&ovl_2l1 {
+};
+
+&rdma0 {
+};
+
+/*
+ * The bootloader's working DSC encoder setup: mode bit 16, no pre-pad size,
+ * and the output buffer words (offsets 0x30, 0x40, 0x70, 0x74).
+ */
+&dsc0 {
+	mediatek,dsc-regs = <0x30 0x00010101>, <0x40 0x0>,
+			    <0x70 0x800002d9>, <0x74 0x05b205b2>;
+};
