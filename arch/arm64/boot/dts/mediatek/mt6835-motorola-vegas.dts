@@ -160,7 +160,22 @@
 	status = "okay";
 };
 
+&i2c5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
 &pio {
+	i2c5_pins: i2c5-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO137__FUNC_SCL5>,
+				 <PINMUX_GPIO138__FUNC_SDA5>;
+			bias-pull-up;
+		};
+	};
+
 	i2c6_pins: i2c6-pins {
 		pins-bus {
 			pinmux = <PINMUX_GPIO139__FUNC_SCL6>,
@@ -239,6 +254,24 @@
 				regulator-max-microvolt = <1800000>;
 				regulator-always-on;
 			};
+
+			/*
+			 * UFS core and I/O supplies. The bootloader leaves them on
+			 * with the device active, which costs 13 mA in system sleep.
+			 * With no UFS host driver enabled nothing claims them, so
+			 * they are switched off after boot.
+			 */
+			mt6377_vemc: vemc {
+				regulator-name = "vemc";
+				regulator-min-microvolt = <3000000>;
+				regulator-max-microvolt = <3000000>;
+			};
+
+			mt6377_vufs: vufs {
+				regulator-name = "vufs";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+			};
 		};
 	};
 };
@@ -265,4 +298,22 @@
 &dsc0 {
 	mediatek,dsc-regs = <0x30 0x00010101>, <0x40 0x0>,
 			    <0x70 0x800002d9>, <0x74 0x05b205b2>;
+};
+
+/ {
+	/* The System Power Manager's interrupt, handed to TF-A for system sleep */
+	spm-irq {
+		compatible = "mediatek,mt6835-spm-irq";
+		clocks = <&topckgen CLK_TOP_EMI_624_SEL>;
+		interrupts = <GIC_SPI 499 IRQ_TYPE_LEVEL_HIGH 0>;
+		interrupt-parent = <&gic>;
+	};
+};
+
+/* No modem driver yet: described so that the unused domain is powered off */
+&spm {
+	power-domain@MT6835_POWER_DOMAIN_MD {
+		reg = <MT6835_POWER_DOMAIN_MD>;
+		#power-domain-cells = <0>;
+	};
 };
