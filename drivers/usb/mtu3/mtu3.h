@@ -243,6 +243,8 @@ struct otg_switch_mtk {
  *		disable u3port0, bit1==1 to disable u3port1,... etc
  * @dbgfs_root: only used when supports manual dual-role switch via debugfs
  * @force_vbus: the controller has no VBUS input, so the device side must be
+ * @ip_lost: the controller lost its registers during system suspend and has
+ *		to be set up again; only valid while resuming
  *		told by software that VBUS is present while it runs
  * @uwk_en: it's true when supports remote wakeup in host mode
  * @uwk: syscon including usb wakeup glue layer between SSUSB IP and SPM
@@ -270,6 +272,7 @@ struct ssusb_mtk {
 	int u3p_dis_msk;
 	struct dentry *dbgfs_root;
 	bool force_vbus;
+	bool ip_lost;
 	/* usb wakeup for host mode */
 	bool uwk_en;
 	struct regmap *uwk;
