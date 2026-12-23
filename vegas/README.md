@@ -1,8 +1,7 @@
 # Linux 7.4 on the Motorola Moto G Power 2026 (vegas, XT2617V, MT6835)
 
-Work in progress. This branch adds the phone to Haipeng Lin's MT6835 port and gets suspend (s2idle)
-working with the display and multimedia power domains really off and a correct picture after waking. Power use asleep is
-not low yet, and the cause has not been found.
+Work in progress. This branch adds the phone to Haipeng Lin's MT6835 port and gets deep sleep (s2idle) working: the SoC
+stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and USB. Asleep it draws about 19 mA.
 
 ## Credits
 
@@ -11,6 +10,7 @@ not low yet, and the cause has not been found.
   [`xt2575-mainline`](https://github.com/jimmielin/linux/tree/xt2575-mainline), for the Motorola moto pad 2026.
   Those commits are kept unchanged under their author's name; ours start after `c8b79ba0405`. The board file follows
   `mt6835-lenovo-sycamore.dts`, and the panel driver follows `panel-himax-hx83102.c` with the DSC handoff from that tree.
+- The sleep firmware calls and their arguments come from the vendor's GPL `mtk-lpm` modules and the stock device tree.
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
 - Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
   upstream.
@@ -28,9 +28,9 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 |---|---|
 | Display, backlight, touch | works |
 | USB gadget with a serial shell | works |
-| Sleep with DISP and MM_INFRA off | works |
+| Deep sleep: 26 MHz, bus, PLLs, DRAM, DISP and MM_INFRA off | works |
 | Wake by RTC alarm and by power button, picture correct | works |
-| Sleep drain | **still high: 85 mA** (10 minutes unplugged, by the PMIC's charge counter; about 250 mA awake with the screen on) |
+| Sleep drain | **18.9 mA** (5 minutes unplugged, one unbroken sleep, by the PMIC's charge counter). It was 85 mA before items 5 to 8 below. About 250 mA awake with the screen on |
 | microSD root, Wi-Fi, Bluetooth, sound, modem, cameras | not on 7.4 yet |
 
 This boots to a small test shell, not a full system. Debug messages are still in the drivers.
@@ -48,8 +48,22 @@ This boots to a small test shell, not a full system. Debug messages are still in
 4. **Two SMI sub commons** (`0x1e807000`, `0x1e808000`) between `smi_common` and memory are programmed again on resume, as
    the vendor driver does. Whether this is needed on its own was not tested.
 
+5. **The System Power Manager has to be switched on.** Without that, and without a PSCI state deeper than cluster-off, only
+   the CPUs sleep. `drivers/soc/mediatek/mt6835-lpm.c` makes the SiP calls (`0xc2000507`) and s2idle enters the stock
+   state `0x010180ff`.
+6. **Two things then kept the chip half awake.** UNIVPLL never stopped, because the EMI mux is a critical clock fed by it
+   (it is parked on 26 MHz while asleep; `clk_ignore_unused` has to go too). And the modem, powered off, still asserts its
+   resource requests, so they are masked. A modem driver will have to undo that.
+7. **USB comes back in reset** once the bus stops. The mtu3 driver now notices and sets the controller up again.
+8. **The bootloader leaves the UFS device powered and active**, which costs about 13 mA. Its supplies are switched off while
+   no UFS driver claims them.
+
+To see how deep a sleep went, compare the SPM debug flags at `0x1c001960` and `0x1c001978` after waking. On this phone
+`0x10000000`/`0x3` means nothing was released, and `0x100080ff`/`0x1e06f` is the full sleep. The active requests are in
+`0x1c001838` to `0x1c001850` and the masks from `0x1c00181c`.
+
 If you see a white screen and a vblank timeout after resume on another MT6835 device, check item 1 first: read
-`0x1e800100` before and after sleep. Items 2 and 3 are limited to `motorola,vegas` and may not apply to yours.
+`0x1e800100` before and after sleep. Items 2, 3, 5 and 6 are limited to `motorola,vegas` and may not apply to yours.
 
 ## Building
 
@@ -68,7 +82,8 @@ fastboot flash boot_a boot-vegas.img
 ```
 
 To go back, flash your stock `boot_a`. Never write `preloader`, `lk`, `logo`, `seccfg` or the identity partitions
-(`nvram`, `nvdata`, `persist`, `proinfo`). The test image does not use the phone's internal storage.
+(`nvram`, `nvdata`, `persist`, `proinfo`). The test image does not use the phone's internal storage and
+switches its power off about 30 seconds after boot.
 
 It opens a **root shell with no password** on USB serial and on telnet over USB networking. It is for bring-up only.
 
