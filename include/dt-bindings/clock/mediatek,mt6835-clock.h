@@ -351,6 +351,7 @@
 #define CLK_MMINFRA_GCE_D		0
 #define CLK_MMINFRA_GCE_M		1
 #define CLK_MMINFRA_GCE_26M		2
+#define CLK_MMINFRA_SMI			3
 
 /* MDPSYS_CONFIG */
 #define CLK_MDP_MUTEX0			0

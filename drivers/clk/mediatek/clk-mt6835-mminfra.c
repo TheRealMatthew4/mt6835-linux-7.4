@@ -39,6 +39,8 @@ static const struct mtk_gate_regs mminfra1_cg_regs = {
 static const struct mtk_gate mminfra_clks[] = {
 	GATE_MMINFRA0(CLK_MMINFRA_GCE_D, "mminfra_gce_d", "mminfra_ck", 0),
 	GATE_MMINFRA0(CLK_MMINFRA_GCE_M, "mminfra_gce_m", "mminfra_ck", 1),
+	/* Gate 2: ungated by the bootloader; the IOMMU is unreachable once it is gated again */
+	GATE_MMINFRA0(CLK_MMINFRA_SMI, "mminfra_smi", "mminfra_ck", 2),
 	GATE_MMINFRA1(CLK_MMINFRA_GCE_26M, "mminfra_gce_26m", "mminfra_ck", 17),
 };
 

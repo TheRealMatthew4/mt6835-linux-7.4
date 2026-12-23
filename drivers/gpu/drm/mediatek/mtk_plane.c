@@ -8,12 +8,15 @@
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_atomic_uapi.h>
 #include <drm/drm_blend.h>
+#include <drm/drm_fb_dma_helper.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_print.h>
 #include <linux/align.h>
+#include <linux/arm-smccc.h>
+#include <linux/of.h>
 
 #include "mtk_crtc.h"
 #include "mtk_ddp_comp.h"
@@ -105,6 +108,74 @@ static int mtk_plane_atomic_async_check(struct drm_plane *plane,
 						   true, true);
 }
 
+/*
+ * Motorola vegas: the GenieZone hypervisor owns the multimedia IOMMU page
+ * table and maps physical ranges 1:1 on request (SMC sequence 0xbb00ffa4
+ * init, 0xbb00ffa5 range, 0xbb00ffa7 sync). The display runs on an identity
+ * domain, so each scan-out buffer must be mapped before the overlay fetches it.
+ */
+#define VEGAS_HYP_MAX_RANGES	16
+static struct { u64 start, end; } vegas_hyp_ranges[VEGAS_HYP_MAX_RANGES];
+static int vegas_hyp_nr, vegas_hyp_next;
+static bool vegas_hyp_inited;
+
+static void vegas_hypmmu_map(struct device *dev, dma_addr_t addr, size_t size)
+{
+	struct arm_smccc_res res;
+	u64 start = addr & PAGE_MASK;
+	u64 end = PAGE_ALIGN(addr + size);
+	int i;
+
+	if (!of_machine_is_compatible("motorola,vegas"))
+		return;
+	for (i = 0; i < vegas_hyp_nr; i++)
+		if (start >= vegas_hyp_ranges[i].start && end <= vegas_hyp_ranges[i].end)
+			return;
+	if (!vegas_hyp_inited) {
+		arm_smccc_smc(0xbb00ffa4, 0, 0, 0, 0, 0, 0, 0, &res);
+		vegas_hyp_inited = true;
+	}
+	arm_smccc_smc(0xbb00ffa5, start >> 12, end >> 12, 0, 0, 0, 0, 0, &res);
+	arm_smccc_smc(0xbb00ffa7, start, end, 0, 0, 0, 0, 0, &res);
+	i = vegas_hyp_next;
+	vegas_hyp_ranges[i].start = start;
+	vegas_hyp_ranges[i].end = end;
+	vegas_hyp_next = (i + 1) % VEGAS_HYP_MAX_RANGES;
+	if (vegas_hyp_nr < VEGAS_HYP_MAX_RANGES)
+		vegas_hyp_nr++;
+	dev_info(dev, "hyp-mmu mapped 1:1 0x%llx..0x%llx\n", start, end);
+}
+
+/*
+ * MM_INFRA losing power across suspend loses the hypervisor's IOMMU setup.
+ * The ranges stay recorded; the IOMMU driver calls this once it has its
+ * registers back (the hypervisor's own setup is lost if it is replayed while
+ * the block is still unclocked).
+ */
+void vegas_hypmmu_reapply(void)
+{
+	struct arm_smccc_res res;
+	int i;
+
+	if (!vegas_hyp_nr)
+		return;
+	arm_smccc_smc(0xbb00ffa4, 0, 0, 0, 0, 0, 0, 0, &res);
+	pr_info("vegas: ffa4 -> %#lx %#lx %#lx\n", res.a0, res.a1, res.a2);
+	/* SiP IOMMU control 0x514, sub-command 0x403: firmware's IOMMU state restore */
+	arm_smccc_smc(0xc2000514, 0x403, 0, 0, 0, 0, 0, 0, &res);
+	pr_info("vegas: SiP iommu 0x403 -> a0=%#lx a1=%#lx a2=%#lx a3=%#lx\n", res.a0, res.a1, res.a2, res.a3);
+	for (i = 0; i < vegas_hyp_nr; i++) {
+		u64 s = vegas_hyp_ranges[i].start, e = vegas_hyp_ranges[i].end;
+
+		arm_smccc_smc(0xbb00ffa5, s >> 12, e >> 12, 0, 0, 0, 0, 0, &res);
+		pr_info("vegas: ffa5 -> %#lx %#lx %#lx\n", res.a0, res.a1, res.a2);
+		arm_smccc_smc(0xbb00ffa7, s, e, 0, 0, 0, 0, 0, &res);
+		pr_info("vegas: ffa7 -> %#lx %#lx %#lx\n", res.a0, res.a1, res.a2);
+	}
+	pr_info("vegas: hypervisor IOMMU mappings replayed (%d ranges)\n", vegas_hyp_nr);
+}
+EXPORT_SYMBOL_GPL(vegas_hypmmu_reapply);
+
 static void mtk_plane_update_new_state(struct drm_plane_state *new_state,
 				       struct mtk_plane_state *mtk_plane_state)
 {
@@ -121,6 +192,7 @@ static void mtk_plane_update_new_state(struct drm_plane_state *new_state,
 	gem = fb->obj[0];
 	dma_obj = to_drm_gem_dma_obj(gem);
 	addr = dma_obj->dma_addr;
+	vegas_hypmmu_map(new_state->plane->dev->dev, addr, fb->pitches[0] * fb->height);
 	pitch = fb->pitches[0];
 	format = fb->format->format;
 	modifier = fb->modifier;
@@ -291,7 +363,28 @@ static void mtk_plane_atomic_update(struct drm_plane *plane,
 	mtk_plane_state->pending.dirty = true;
 }
 
+/*
+ * Map the scan-out buffer with the hypervisor before the commit that turns the
+ * display on, not in the plane update that follows it: after MM_INFRA lost
+ * power, the first frames read unmapped memory otherwise.
+ */
+static int mtk_plane_prepare_fb(struct drm_plane *plane,
+				struct drm_plane_state *new_state)
+{
+	struct drm_framebuffer *fb = new_state->fb;
+	int ret;
+
+	ret = drm_gem_plane_helper_prepare_fb(plane, new_state);
+	if (ret || !fb)
+		return ret;
+
+	vegas_hypmmu_map(plane->dev->dev, drm_fb_dma_get_gem_addr(fb, new_state, 0),
+			 fb->pitches[0] * fb->height);
+	return 0;
+}
+
 static const struct drm_plane_helper_funcs mtk_plane_helper_funcs = {
+	.prepare_fb = mtk_plane_prepare_fb,
 	.atomic_check = mtk_plane_atomic_check,
 	.atomic_update = mtk_plane_atomic_update,
 	.atomic_disable = mtk_plane_atomic_disable,

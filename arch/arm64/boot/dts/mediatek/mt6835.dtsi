@@ -1822,7 +1822,9 @@
 
 		smi_common: smi@1e801000 {
 			compatible = "mediatek,mt6835-smi-common";
-			reg = <0 0x1e801000 0 0x1000>;
+			reg = <0 0x1e801000 0 0x1000>,
+			      <0 0x1e807000 0 0x1000>,
+			      <0 0x1e808000 0 0x1000>;
 			clocks = <&mminfra_config CLK_MMINFRA_GCE_D>,
 				 <&mminfra_config CLK_MMINFRA_GCE_M>,
 				 <&mminfra_config CLK_MMINFRA_GCE_M>,
@@ -1836,6 +1838,8 @@
 			reg = <0 0x1e802000 0 0x1000>;
 			interrupts = <GIC_SPI 278 IRQ_TYPE_LEVEL_HIGH 0>;
 			mediatek,larbs = <&larb0>, <&larb1>;
+			clocks = <&mminfra_config CLK_MMINFRA_SMI>;
+			clock-names = "bclk";
 			power-domains = <&spm MT6835_POWER_DOMAIN_MM_INFRA>;
 			#iommu-cells = <1>;
 		};

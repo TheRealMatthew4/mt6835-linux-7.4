@@ -9,6 +9,9 @@
 #include <linux/bitops.h>
 #include <linux/device.h>
 
+void mtk_iommu_restore_after_smi_resume(void);
+void vegas_hypmmu_reapply(void);
+
 #if IS_ENABLED(CONFIG_MTK_SMI)
 
 enum iommu_atf_cmd {
