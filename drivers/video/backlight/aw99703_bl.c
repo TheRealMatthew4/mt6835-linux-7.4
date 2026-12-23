@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Awinic AW99703 / Kinetic KTD3136 I2C LED backlight driver.
+ *
+ * Copyright (c) 2026 TheRealMatthew4
  */
 
 #include <linux/backlight.h>

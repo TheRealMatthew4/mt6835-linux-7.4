@@ -4,9 +4,11 @@
  * for the Linux 7.4 port: display, touch and a USB gadget for logs.
  *
  * Built on Haipeng Lin's MT6835 SoC and MT6377 PMIC support
- * (github.com/jimmielin/xt2575-mainline-linux); the structure follows his
+ * (github.com/jimmielin/xt2575-mainline-linux); the structure follows
  * mt6835-lenovo-sycamore.dts. Pin and GPIO numbers are this phone's own,
  * taken from the vendor device tree.
+ *
+ * Copyright (c) 2026 TheRealMatthew4
  */
 
 /dts-v1/;

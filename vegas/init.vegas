@@ -1,5 +1,6 @@
 #!/vegasbin/busybox sh
 # SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 TheRealMatthew4
 # Test init for the 7.4 port: show the kernel log on the panel, expose a
 # serial shell on the USB gadget, and print raw touch events on tty1.
 /vegasbin/busybox mkdir -p /proc /sys /dev /dev/pts /tmp /run
