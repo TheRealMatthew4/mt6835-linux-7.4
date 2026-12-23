@@ -31,7 +31,12 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Deep sleep: 26 MHz, bus, PLLs, DRAM, DISP and MM_INFRA off | works |
 | Wake by RTC alarm and by power button, picture correct | works |
 | Sleep drain | **18.9 mA** (5 minutes unplugged, one unbroken sleep, by the PMIC's charge counter). It was 85 mA before items 5 to 8 below. About 250 mA awake with the screen on |
-| microSD root, Wi-Fi, Bluetooth, sound, modem, cameras | not on 7.4 yet |
+| microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
+| Booting a system from microSD, Wi-Fi, Bluetooth, sound, modem, cameras | not in this image yet |
+
+**Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
+locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
+is not known.
 
 This boots to a small test shell, not a full system. Debug messages are still in the drivers.
 
