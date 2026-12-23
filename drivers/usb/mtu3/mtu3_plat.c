@@ -571,6 +571,18 @@ static int mtu3_resume_common(struct device *dev, pm_message_t msg)
 	if (ret)
 		goto phy_err;
 
+	/*
+	 * When the SoC stops its infrastructure bus in system suspend, the
+	 * whole IP comes back in its reset state: registers at their defaults
+	 * and the software reset asserted. The PHY keeps its settings.
+	 */
+	ssusb->ip_lost = !!(mtu3_readl(ssusb->ippc_base, U3D_SSUSB_IP_PW_CTRL0) &
+			    SSUSB_IP_SW_RST);
+	if (ssusb->ip_lost) {
+		dev_dbg(dev, "registers lost, setting up again\n");
+		ssusb_ip_sw_reset(ssusb);
+	}
+
 	return resume_ip_and_ports(ssusb, msg);
 
 phy_err:

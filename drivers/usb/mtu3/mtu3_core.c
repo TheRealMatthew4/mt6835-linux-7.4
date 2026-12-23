@@ -1083,9 +1083,39 @@ int ssusb_gadget_suspend(struct ssusb_mtk *ssusb, pm_message_t msg)
 	return 0;
 }
 
+/*
+ * Set the device controller up as at probe. The host sees a disconnect, and the
+ * endpoints are configured again when it enumerates the gadget.
+ */
+static int mtu3_hw_restore(struct mtu3 *mtu)
+{
+	unsigned long flags;
+	int ret;
+
+	mtu3_device_reset(mtu);
+	ret = mtu3_device_enable(mtu);
+	if (ret) {
+		dev_err(mtu->dev, "device enable failed %d\n", ret);
+		return ret;
+	}
+	mtu3_regs_init(mtu);
+
+	spin_lock_irqsave(&mtu->lock, flags);
+	if (mtu->is_active)
+		mtu3_start(mtu);
+	else
+		mtu3_dev_power_down(mtu);
+	spin_unlock_irqrestore(&mtu->lock, flags);
+
+	return 0;
+}
+
 int ssusb_gadget_resume(struct ssusb_mtk *ssusb, pm_message_t msg)
 {
 	struct mtu3 *mtu = ssusb->u3d;
+
+	if (ssusb->ip_lost)
+		return mtu3_hw_restore(mtu);
 
 	if (!mtu->gadget_driver)
 		return 0;
