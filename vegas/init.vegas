@@ -1,0 +1,42 @@
+#!/vegasbin/busybox sh
+# SPDX-License-Identifier: GPL-2.0
+# Test init for the 7.4 port: show the kernel log on the panel, expose a
+# serial shell on the USB gadget, and print raw touch events on tty1.
+/vegasbin/busybox mkdir -p /proc /sys /dev /dev/pts /tmp /run
+/vegasbin/busybox --install -s /vegasbin
+export PATH=/vegasbin:/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /sys/fs/pstore
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+say() { echo "$*" > /dev/kmsg; echo "$*" > /dev/tty0 2>/dev/null; }
+say "=== VEGAS LINUX 7.4: $(uname -r) ==="
+sleep 2
+dmesg | tail -n 40 > /dev/tty0 2>/dev/null
+
+# USB ethernet from the built-in g_multi gadget
+for i in 1 2 3 4 5 6 7 8 9 10; do
+	[ -d /sys/class/net/usb0 ] && break
+	sleep 1
+done
+ip addr add 172.16.42.1/24 dev usb0 2>/dev/null && ip link set usb0 up 2>/dev/null
+telnetd -l /vegasbin/sh -b 172.16.42.1 2>/dev/null &
+
+# Serial shell on the gadget's ACM port
+( while true; do setsid -c sh </dev/ttyGS0 >/dev/ttyGS0 2>&1; sleep 1; done ) &
+
+# Show raw touch events on the panel
+for i in 1 2 3 4 5 6 7 8 9 10; do
+	for e in /dev/input/event*; do
+		n=$(cat /sys/class/input/$(basename $e)/device/name 2>/dev/null)
+		case "$n" in *ocal*|*FT8725*|*ft8725*|fts_ts) T=$e;; esac
+	done
+	[ -n "$T" ] && break
+	sleep 1
+done
+say "touch device: ${T:-none found}"
+[ -n "$T" ] && ( hexdump -C "$T" > /dev/tty0 2>&1 & )
+while true; do sleep 3600; done
