@@ -1428,4 +1428,11 @@ config TOUCHSCREEN_HIMAX_HX83102J
 	  To compile this driver as a module, choose M here: the
 	  module will be called himax_hx83102j.
 
+config TOUCHSCREEN_FOCALTECH_FT8725
+	tristate "FocalTech FT8725 SPI touchscreen"
+	depends on SPI
+	help
+	  Say Y here to enable support for FocalTech FT8725 zero-flash
+	  SPI touchscreens.
+
 endif
