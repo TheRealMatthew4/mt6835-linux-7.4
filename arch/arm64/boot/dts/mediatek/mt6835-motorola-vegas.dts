@@ -46,6 +46,22 @@
 			pmsg-size = <0x10000>;
 			no-map;
 		};
+
+		/*
+		 * The bootloader loads the connsys firmware into the first
+		 * region and opens it to the CONNSYS bus master; both are at
+		 * the same addresses every boot on this phone.
+		 */
+		consys@7d000000 {
+			reg = <0x0 0x7d000000 0x0 0x00800000>;
+			no-map;
+		};
+
+		wifi_mem: wifi-dma@7d800000 {
+			compatible = "shared-dma-pool";
+			reg = <0x0 0x7d800000 0x0 0x00600000>;
+			no-map;
+		};
 	};
 };
 
@@ -76,6 +92,15 @@
 
 &dsi_out {
 	remote-endpoint = <&panel_in>;
+};
+
+/* The bootloader allocates these on a stock device tree; see reserved-memory. */
+&consys {
+	emi-addr = <0x7d000000>;
+};
+
+&wifi {
+	memory-region = <&wifi_mem>;
 };
 
 &mipi_tx0 {
@@ -336,6 +361,33 @@
 				regulator-min-microvolt = <1800000>;
 				regulator-max-microvolt = <1800000>;
 			};
+
+			/* CONNSYS (Wi-Fi/BT) supplies, switched by its driver. */
+			mt6377_vcn18: vcn18 {
+				regulator-name = "vcn18";
+				regulator-min-microvolt = <1700000>;
+				regulator-max-microvolt = <1800000>;
+			};
+
+			mt6377_vcn33_1: vcn33-1 {
+				regulator-name = "vcn33_1";
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+			};
+
+			mt6377_vcn33_2: vcn33-2 {
+				regulator-name = "vcn33_2";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <3300000>;
+			};
+		};
+
+		/* The CONNSYS driver's handle on the PMIC, as on Haipeng Lin's moto pad. */
+		consys {
+			compatible = "mediatek,mt6377-consys";
+			mt6377_vcn18-supply = <&mt6377_vcn18>;
+			mt6377_vcn33_1-supply = <&mt6377_vcn33_1>;
+			mt6377_vcn33_2-supply = <&mt6377_vcn33_2>;
 		};
 	};
 };
