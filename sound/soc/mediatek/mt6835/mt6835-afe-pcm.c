@@ -2010,6 +2010,7 @@ static int mt6835_dai_memif_register(struct mtk_base_afe *afe)
 typedef int (*dai_register_cb)(struct mtk_base_afe *);
 static const dai_register_cb dai_register_cbs[] = {
 	mt6835_dai_adda_register,
+	mt6835_dai_i2s_register,
 	mt6835_dai_memif_register,
 };
 

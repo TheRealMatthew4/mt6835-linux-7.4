@@ -7,6 +7,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
+#include <sound/pcm_params.h>
 #include <sound/jack.h>
 #include <sound/soc.h>
 
@@ -253,6 +254,23 @@ SND_SOC_DAILINK_DEFS(adda,
 		SND_SOC_DAILINK_REG(_defs),			\
 	}
 
+/* Boards with digital speaker amplifiers name them in a dai-link node. */
+SND_SOC_DAILINK_DEFS(i2s3,
+		     DAILINK_COMP_ARRAY(COMP_CPU("I2S3")),
+		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
+static int mt6835_i2s3_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+					  struct snd_pcm_hw_params *params)
+{
+	/* 24 bits in a 32 bit slot */
+	/* params_set_format() only adds to the mask: clear it first */
+	snd_mask_reset_range(hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT),
+			     0, (__force unsigned int)SNDRV_PCM_FORMAT_LAST);
+	params_set_format(params, SNDRV_PCM_FORMAT_S24_LE);
+	return 0;
+}
+
 static struct snd_soc_dai_link mt6835_mt6377_dai_links[] = {
 	/* Front End DAI links */
 	MT6835_FE_LINK("Playback_1", playback1, 1),
@@ -267,6 +285,15 @@ static struct snd_soc_dai_link mt6835_mt6377_dai_links[] = {
 		.ignore_suspend = 1,
 		.init = mt6835_mt6377_init,
 		SND_SOC_DAILINK_REG(adda),
+	},
+	{
+		.name = "I2S3_BE",
+		.no_pcm = 1,
+		.playback_only = 1,
+		.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF |
+			   SND_SOC_DAIFMT_CBC_CFC,
+		.be_hw_params_fixup = mt6835_i2s3_be_hw_params_fixup,
+		SND_SOC_DAILINK_REG(i2s3),
 	},
 };
 

@@ -132,12 +132,20 @@
 				sound-dai = <&mt6377_codec 0>;
 			};
 		};
+
+		dai-link-1 {
+			link-name = "I2S3_BE";
+
+			codec {
+				sound-dai = <&spk_amp_l>, <&spk_amp_r>, <&earpiece_amp>;
+			};
+		};
 	};
 };
 
 &afe {
 	pinctrl-names = "default";
-	pinctrl-0 = <&aud_pins>;
+	pinctrl-0 = <&aud_pins>, <&aud_i2s3_pins>;
 	status = "okay";
 };
 
@@ -202,6 +210,37 @@
 			enable-gpios = <&pio 124 GPIO_ACTIVE_HIGH>;
 		};
 	};
+
+	/* two speaker amplifiers and the earpiece amplifier, fed by I2S3 */
+	spk_amp_l: audio-codec@34 {
+		compatible = "awinic,aw88395";
+		reg = <0x34>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&pio 170 GPIO_ACTIVE_HIGH>;
+		awinic,audio-channel = <0>;
+		awinic,sync-flag;
+		sound-name-prefix = "Left";
+	};
+
+	spk_amp_r: audio-codec@35 {
+		compatible = "awinic,aw88395";
+		reg = <0x35>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&pio 92 GPIO_ACTIVE_HIGH>;
+		awinic,audio-channel = <1>;
+		awinic,sync-flag;
+		sound-name-prefix = "Right";
+	};
+
+	earpiece_amp: audio-codec@37 {
+		compatible = "awinic,aw88166";
+		reg = <0x37>;
+		#sound-dai-cells = <0>;
+		reset-gpios = <&pio 52 GPIO_ACTIVE_LOW>;	/* aw88166 driver: 0 = run */
+		awinic,audio-channel = <2>;
+		awinic,sync-flag;
+		sound-name-prefix = "Earpiece";
+	};
 };
 
 /* The FT8725's touch part */
@@ -245,6 +284,16 @@
 };
 
 &pio {
+	aud_i2s3_pins: aud-i2s3-pins {
+		pins-i2s {
+			pinmux = <PINMUX_GPIO44__FUNC_I2S3_BCK>,
+				 <PINMUX_GPIO45__FUNC_I2S3_LRCK>,
+				 <PINMUX_GPIO46__FUNC_I2S3_DO>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+
 	/* The audio interface to the PMIC codec (MTKAIF) */
 	aud_pins: aud-pins {
 		pins-mtkaif {

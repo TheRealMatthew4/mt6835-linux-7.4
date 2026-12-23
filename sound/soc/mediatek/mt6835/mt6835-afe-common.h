@@ -150,6 +150,7 @@ struct mt6835_afe_private {
 };
 
 int mt6835_dai_adda_register(struct mtk_base_afe *afe);
+int mt6835_dai_i2s_register(struct mtk_base_afe *afe);
 
 unsigned int mt6835_general_rate_transform(struct device *dev,
 					   unsigned int rate);
