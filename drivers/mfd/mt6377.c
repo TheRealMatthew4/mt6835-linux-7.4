@@ -18,6 +18,7 @@
 #include <linux/of_irq.h>
 #include <linux/of_platform.h>
 #include <linux/regmap.h>
+#include <linux/seq_file.h>
 #include <linux/spmi.h>
 
 #define MT6377_HWCID_L		0x08
@@ -194,12 +195,65 @@ static int mt6377_peek_get(void *data, u64 *val)
 }
 DEFINE_DEBUGFS_ATTRIBUTE(mt6377_peek_fops, mt6377_peek_get, NULL, "0x%02llx\n");
 
+/*
+ * HACK (bring-up only): /sys/kernel/debug/mt6377/gauge prints the raw fuel
+ * gauge charge counter and current. The gauge has to latch them before they
+ * can be read; the sequence is the vendor gauge driver's.
+ */
+#define MT6377_FGADC_CON2		0xd09
+#define MT6377_FGADC_LATCHED		BIT(7)
+#define MT6377_FGADC_CON3		0xd0a
+#define MT6377_FGADC_READ_PRE		BIT(0)
+#define MT6377_FGADC_SW_CLEAR		BIT(3)
+#define MT6377_FGADC_CAR_CON0		0xd12
+#define MT6377_FGADC_CAR_CON1		0xd14
+#define MT6377_FGADC_CUR_CON0		0xd89
+
+static int mt6377_gauge_show(struct seq_file *m, void *unused)
+{
+	struct regmap *regmap = m->private;
+	__le16 lo = 0, hi = 0, cur = 0;
+	unsigned int v;
+	int ret, err;
+
+	ret = regmap_update_bits(regmap, MT6377_FGADC_CON3,
+				 MT6377_FGADC_READ_PRE, MT6377_FGADC_READ_PRE);
+	if (ret)
+		return ret;
+	ret = regmap_read_poll_timeout(regmap, MT6377_FGADC_CON2, v,
+				       v & MT6377_FGADC_LATCHED, 100, 100000);
+	if (!ret)
+		ret = regmap_bulk_read(regmap, MT6377_FGADC_CAR_CON0, &lo, 2);
+	if (!ret)
+		ret = regmap_bulk_read(regmap, MT6377_FGADC_CAR_CON1, &hi, 2);
+	if (!ret)
+		ret = regmap_bulk_read(regmap, MT6377_FGADC_CUR_CON0, &cur, 2);
+
+	/* Always release the latch, or the counter reads stay frozen. */
+	err = regmap_update_bits(regmap, MT6377_FGADC_CON3,
+				 MT6377_FGADC_SW_CLEAR | MT6377_FGADC_READ_PRE,
+				 MT6377_FGADC_SW_CLEAR);
+	if (!err)
+		err = regmap_read_poll_timeout(regmap, MT6377_FGADC_CON2, v,
+					       !(v & MT6377_FGADC_LATCHED), 100, 100000);
+	regmap_update_bits(regmap, MT6377_FGADC_CON3, MT6377_FGADC_SW_CLEAR, 0);
+	if (ret || err)
+		return ret ?: err;
+
+	seq_printf(m, "%d %d\n",
+		   (s32)((u32)le16_to_cpu(hi) << 16 | le16_to_cpu(lo)),
+		   (s16)le16_to_cpu(cur));
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(mt6377_gauge);
+
 static void mt6377_peek_init(struct regmap *regmap)
 {
 	struct dentry *dir = debugfs_create_dir("mt6377", NULL);
 
 	debugfs_create_x32("addr", 0600, dir, &mt6377_peek_addr);
 	debugfs_create_file_unsafe("value", 0400, dir, regmap, &mt6377_peek_fops);
+	debugfs_create_file("gauge", 0400, dir, regmap, &mt6377_gauge_fops);
 }
 
 static int mt6377_probe(struct spmi_device *sdev)
