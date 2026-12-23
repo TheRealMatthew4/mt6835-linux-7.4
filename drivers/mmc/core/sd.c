@@ -1748,6 +1748,18 @@ static int mmc_sd_suspend(struct mmc_host *host)
 {
 	int err;
 
+	/*
+	 * A host with "keep-power-in-suspend" leaves the card powered and
+	 * selected across system sleep. The card in the Moto G Power 2026
+	 * (MT6835) does not survive being power-cycled here: on resume it
+	 * stays busy and is removed, taking the root filesystem with it.
+	 */
+	if (host->pm_caps & MMC_PM_KEEP_POWER) {
+		/* balances the pm_runtime_enable() in mmc_sd_resume() */
+		pm_runtime_disable(&host->card->dev);
+		return 0;
+	}
+
 	err = _mmc_sd_suspend(host);
 	if (!err) {
 		pm_runtime_disable(&host->card->dev);
