@@ -77,6 +77,7 @@
 /* DSI_PSCTRL */
 #define DSI_PS_WC			GENMASK(13, 0)
 #define DSI_PS_SEL			GENMASK(19, 16)
+#define DSI_PS_DT			GENMASK(31, 26)
 #define PACKED_PS_16BIT_RGB565		0
 #define PACKED_PS_18BIT_RGB666		1
 #define LOOSELY_PS_24BIT_RGB666		2
@@ -493,6 +494,22 @@ static void mtk_dsi_phy_timconfig(struct mtk_dsi *dsi)
 		  FIELD_PREP(CLK_HS_POST, timing->clk_hs_post) |
 		  FIELD_PREP(CLK_HS_EXIT, timing->clk_hs_exit);
 
+	/*
+	 * A board may state the vendor's four D-PHY timing words, for panels
+	 * that do not work with the values computed above.
+	 */
+	{
+		u32 ovr[4];
+
+		if (!of_property_read_u32_array(dsi->host.dev->of_node,
+						"mediatek,phy-timecon", ovr, 4)) {
+			timcon0 = ovr[0];
+			timcon1 = ovr[1];
+			timcon2 = ovr[2];
+			timcon3 = ovr[3];
+		}
+	}
+
 	writel(timcon0, dsi->regs + reg_main[DSI_PHY_TIMECON0]);
 	writel(timcon1, dsi->regs + reg_main[DSI_PHY_TIMECON1]);
 	writel(timcon2, dsi->regs + reg_main[DSI_PHY_TIMECON2]);
@@ -646,8 +663,14 @@ static void mtk_dsi_ps_control_dsc(struct mtk_dsi *dsi, bool config_vact)
 		writel(FIELD_PREP(VACT_NL, dsi->vm.vactive),
 		       dsi->regs + reg_main[DSI_VACT_NL]);
 
-	/* Always use DSC Pixel Stream type */
-	writel(ps_wc | FIELD_PREP(DSI_PS_SEL, COMPRESSED_PS_DSC),
+	/*
+	 * Always use DSC Pixel Stream type. The bootloader's working setup
+	 * on the Motorola vegas also has the packet data type field (bits
+	 * 31:26) at 0x0b, MIPI's "compressed pixel stream"; without it that
+	 * panel shows nothing.
+	 */
+	writel(ps_wc | FIELD_PREP(DSI_PS_SEL, COMPRESSED_PS_DSC) |
+	       FIELD_PREP(DSI_PS_DT, MIPI_DSI_COMPRESSED_PIXEL_STREAM),
 	       dsi->regs + reg_main[DSI_PSCTRL]);
 
 	if (data->has_size_ctl)
