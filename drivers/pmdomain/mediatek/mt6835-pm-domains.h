@@ -107,6 +107,12 @@
 #define MT6835_CAM_SUB1_PROT_EN_SMI_CAM_SUBA		BIT(1)
 #define MT6835_CAM_SUB0_PROT_EN_SMI_CAM_SUBB		BIT(1)
 
+/* Modem */
+#define MT6835_TOP_AXI_PROT_EN_INFRASYS_STA_1_MD	BIT(9)
+#define MT6835_TOP_AXI_PROT_EN_EMISYS_STA_0_MD	(BIT(23) | BIT(24))
+#define MT6835_TOP_AXI_PROT_EN_INFRASYS_STA_1_MD_2ND	BIT(21)
+#define MT6835_TOP_AXI_PROT_EN_EMISYS_STA_0_MD_2ND	(BIT(16) | BIT(17))
+
 /* EMI bus protection */
 #define MT6835_EMI_AXI_PROT_EN_SET			0x0084
 #define MT6835_EMI_AXI_PROT_EN_CLR			0x0088
@@ -159,6 +165,24 @@ static enum scpsys_bus_prot_block scpsys_bus_prot_blocks_mt6835[] = {
  * other domains start off and stay off until a consumer needs them.
  */
 static const struct scpsys_domain_data scpsys_domain_data_mt6835[] = {
+	/*
+	 * The bootloader leaves the modem powered. Idle, it still requests the
+	 * 26 MHz clock, DRAM and the infra bus, which keeps the SoC awake.
+	 */
+	[MT6835_POWER_DOMAIN_MD] = {
+		.name = "md",
+		MT6835_PWR_CON(0xe00),
+		.sta2nd_mask = MT6835_PWR_ACK, /* has only the one ACK bit */
+		.ext_buck_iso_offs = 0xf2c,
+		.ext_buck_iso_mask = 0x3,
+		.bp_cfg = {
+			MT6835_INFRA_PROT(INFRASYS_STA_1, MT6835_TOP_AXI_PROT_EN_INFRASYS_STA_1_MD),
+			MT6835_INFRA_PROT(EMISYS_STA_0, MT6835_TOP_AXI_PROT_EN_EMISYS_STA_0_MD),
+			MT6835_INFRA_PROT(INFRASYS_STA_1, MT6835_TOP_AXI_PROT_EN_INFRASYS_STA_1_MD_2ND),
+			MT6835_INFRA_PROT(EMISYS_STA_0, MT6835_TOP_AXI_PROT_EN_EMISYS_STA_0_MD_2ND),
+		},
+		.caps = MTK_SCPD_MODEM_PWRSEQ | MTK_SCPD_EXT_BUCK_ISO,
+	},
 	[MT6835_POWER_DOMAIN_CONN] = {
 		.name = "conn",
 		MT6835_PWR_CON(0xe04),
