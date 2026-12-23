@@ -21,6 +21,7 @@
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 #include <linux/slab.h>
+#include <linux/soc/mediatek/mt6835-lpm.h>
 #include <linux/string.h>
 #include <linux/syscore_ops.h>
 
@@ -223,6 +224,23 @@ static __cpuidle int psci_enter_idle_state(struct cpuidle_device *dev,
 	return CPU_PM_CPU_IDLE_ENTER_PARAM_RCU(psci_cpu_suspend_enter, idx, state[idx]);
 }
 
+/* MT6835: suspend-to-idle may ask TF-A for a system-wide state. */
+static __cpuidle int psci_enter_mt6835_s2idle(struct cpuidle_device *dev,
+					      struct cpuidle_driver *drv, int idx)
+{
+	u32 state = READ_ONCE(mt6835_lpm_s2idle_state);
+	int ret;
+
+	if (!state)
+		return psci_enter_idle_state(dev, drv, idx);
+
+	mt6835_lpm_s2idle_enter();
+	ret = CPU_PM_CPU_IDLE_ENTER_PARAM_RCU(psci_cpu_suspend_enter, idx,
+					      state);
+	mt6835_lpm_s2idle_exit();
+	return ret;
+}
+
 static const struct of_device_id psci_idle_state_match[] = {
 	{ .compatible = "arm,idle-state",
 	  .data = psci_enter_idle_state },
@@ -309,6 +327,9 @@ static int psci_dt_cpu_init_idle(struct device *dev, struct cpuidle_driver *drv,
 	ret = psci_dt_cpu_init_topology(drv, data, state_count, cpu);
 	if (ret < 0)
 		return ret;
+
+	if (of_machine_is_compatible("motorola,vegas"))
+		drv->states[state_count - 1].enter_s2idle = psci_enter_mt6835_s2idle;
 
 	/* Idle states parsed correctly, store them in the per-cpu struct. */
 	data->psci_states = psci_states;
