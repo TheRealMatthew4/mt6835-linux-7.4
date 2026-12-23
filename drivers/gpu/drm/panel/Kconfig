@@ -220,6 +220,18 @@ config DRM_PANEL_HIMAX_HX8279
 	  7.0" 1200x1920 IPS LCD panel that uses a MIPI-DSI interface
 	  and others.
 
+config DRM_PANEL_FOCALTECH_FT8725
+	tristate "TXD FT8725 DSI panel (Moto G Power 2026)"
+	depends on OF
+	depends on DRM_MIPI_DSI
+	depends on BACKLIGHT_CLASS_DEVICE
+	select DRM_DISPLAY_DSC_HELPER
+	select DRM_DISPLAY_HELPER
+
+	help
+	  Say Y here to enable support for the 1080x2388 DSC DSI panel with
+	  a FocalTech FT8725 controller used in the Motorola Moto G Power 2026.
+
 config DRM_PANEL_HIMAX_HX83102
 	tristate "Himax HX83102-based panels"
 	depends on OF

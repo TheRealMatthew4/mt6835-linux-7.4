@@ -375,6 +375,24 @@ void mtk_dsc_setup(struct device *dev, struct drm_dsc_config *dsc_cfg)
 	/* Set PPS registers configuration */
 	mtk_dsc_pps_setup(disp_dsc, dsc_cfg);
 
+	/*
+	 * A board may list <offset value> pairs the bootloader's working setup
+	 * has and the generic programming above does not (the Motorola vegas
+	 * panel's output buffer thresholds, for one).
+	 */
+	{
+		int cnt = of_property_count_u32_elems(dev->of_node, "mediatek,dsc-regs");
+		u32 pair[2];
+		int k;
+
+		for (k = 0; k + 1 < cnt; k += 2) {
+			if (of_property_read_u32_index(dev->of_node, "mediatek,dsc-regs", k, &pair[0]) ||
+			    of_property_read_u32_index(dev->of_node, "mediatek,dsc-regs", k + 1, &pair[1]))
+				break;
+			writel(pair[1], disp_dsc->reg + pair[0]);
+		}
+	}
+
 	if (v11_wrapper) {
 		dsc_con = FIELD_PREP_CONST(DSC_EMPTY_FLAG_SEL, DSC_EMPTY_FLAG_ALWAYS_HIGH);
 		dsc_con |= DSC_UFOE_SEL;
