@@ -16,6 +16,7 @@
 #include "mt6835-pinfunc.h"
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/iio/adc/mediatek,mt6377-auxadc.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/spmi/spmi.h>
 
@@ -112,6 +113,34 @@
  * counts the PWM block as one of its stages and only comes up when it exists.
  */
 /* microSD slot. The settings are Haipeng Lin's for the moto pad, the pin drive is this phone's. */
+/ {
+	/* Headphone jack and microphones; the I2S speaker amplifiers are not wired up yet. */
+	sound {
+		compatible = "mediatek,mt6835-mt6377-sound";
+		model = "vegas";
+		mediatek,platform = <&afe>;
+		audio-routing =
+			"Headphones", "Headphone L",
+			"Headphones", "Headphone R",
+			"AIN0", "Internal Mic",
+			"AIN1", "Headset Mic";
+
+		dai-link-0 {
+			link-name = "ADDA_BE";
+
+			codec {
+				sound-dai = <&mt6377_codec 0>;
+			};
+		};
+	};
+};
+
+&afe {
+	pinctrl-names = "default";
+	pinctrl-0 = <&aud_pins>;
+	status = "okay";
+};
+
 &mmc1 {
 	pinctrl-names = "default", "state_uhs";
 	pinctrl-0 = <&mmc1_pins>;
@@ -216,6 +245,22 @@
 };
 
 &pio {
+	/* The audio interface to the PMIC codec (MTKAIF) */
+	aud_pins: aud-pins {
+		pins-mtkaif {
+			pinmux = <PINMUX_GPIO161__FUNC_AUD_CLK_MOSI>,
+				 <PINMUX_GPIO162__FUNC_AUD_SYNC_MOSI>,
+				 <PINMUX_GPIO163__FUNC_AUD_DAT_MOSI0>,
+				 <PINMUX_GPIO164__FUNC_AUD_DAT_MOSI1>,
+				 <PINMUX_GPIO166__FUNC_AUD_NLE_MOSI0>,
+				 <PINMUX_GPIO167__FUNC_AUD_NLE_MOSI1>,
+				 <PINMUX_GPIO168__FUNC_AUD_DAT_MISO0>,
+				 <PINMUX_GPIO169__FUNC_AUD_DAT_MISO1>;
+			input-schmitt-enable;
+			bias-disable;
+		};
+	};
+
 	mmc1_pins: mmc1-pins {
 		pins-cmd-dat {
 			pinmux = <PINMUX_GPIO74__FUNC_MSDC1_CMD>,
@@ -380,6 +425,51 @@
 				regulator-min-microvolt = <2800000>;
 				regulator-max-microvolt = <3300000>;
 			};
+
+			/* The audio codec's analog supply */
+			mt6377_vaud28: vaud28 {
+				regulator-name = "vaud28";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+			};
+		};
+
+		/* Audio codec and ADC, as on Haipeng Lin's moto pad */
+		pmic_adc: adc {
+			compatible = "mediatek,mt6377-auxadc";
+			#io-channel-cells = <1>;
+			nvmem-cells = <&pmic_temp_cal>;
+			nvmem-cell-names = "temperature-calibration";
+		};
+
+		efuse {
+			compatible = "mediatek,mt6377-efuse";
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				pmic_temp_cal: temperature-calibration@60 {
+					reg = <0x60 0xa>;
+				};
+			};
+		};
+
+		mt6377_codec: audio-codec {
+			compatible = "mediatek,mt6377-sound";
+			#sound-dai-cells = <1>;
+			vaud28-supply = <&mt6377_vaud28>;
+			/* 3.5 mm jack detection and headset buttons */
+			interrupts-extended = <&pmic 129 IRQ_TYPE_LEVEL_HIGH>,
+					      <&pmic 130 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "accdet", "accdet-eint0";
+			io-channels = <&pmic_adc MT6377_AUXADC_ACCDET>;
+			io-channel-names = "accdet";
+			/* AC-coupled analog inputs, as the stock settings */
+			mediatek,mic-type-0 = <1>;
+			mediatek,mic-type-1 = <1>;
+			mediatek,mic-type-2 = <1>;
 		};
 
 		/* The CONNSYS driver's handle on the PMIC, as on Haipeng Lin's moto pad. */
