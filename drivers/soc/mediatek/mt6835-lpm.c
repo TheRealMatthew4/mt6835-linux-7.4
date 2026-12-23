@@ -6,6 +6,8 @@
  * enabled it and names a PSCI state deeper than cluster-off. The SiP calls and
  * their arguments are those of the vendor's GPL mtk-lpm modules and of the
  * stock device tree (idle-states, mtk_lpm).
+ *
+ * Copyright (c) 2026 TheRealMatthew4
  */
 
 #include <linux/arm-smccc.h>

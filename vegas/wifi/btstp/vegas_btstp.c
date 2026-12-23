@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * vegas_btstp: Bluetooth HCI driver for the MediaTek MT6835 CONNSYS radio
+ * (MT6631 A-die) on mainline Linux, using the WMT/STP stack in wmt_drv.
+ *
+ * Replaces MediaTek's Android bt_drv_connac1x (/dev/stpbt) plus a userspace
+ * vhci bridge: HCI packets travel over the STP "BT" channel in H4 framing.
+ * STP "BlueZ mode" hands every received BT payload to our callback.
+ *
+ * Copyright (c) 2026 TheRealMatthew4
+ */
+#include <linux/module.h>
+#include <linux/kernel.h>
+#include <linux/skbuff.h>
+#include <linux/spinlock.h>
+#include <linux/delay.h>
+#include <linux/unaligned.h>
+#include <net/bluetooth/bluetooth.h>
+#include <net/bluetooth/hci_core.h>
+
+/* From wmt_drv (wmt_exp.h / stp_exp.h). MTK_WCN_BOOL is an int. */
+#define WMTDRV_TYPE_BT	0
+#define BT_TASK_INDX	0
+extern int mtk_wcn_wmt_func_on(int type);
+extern int mtk_wcn_wmt_func_off(int type);
+extern int mtk_wcn_stp_send_data(const u8 *buffer, const u32 length, const u8 type);
+extern int mtk_wcn_stp_register_if_rx(void (*func)(const u8 *data, int size));
+extern void mtk_wcn_stp_set_bluez(int bluez_flag);
+
+#define RX_MAX	(4 + 1024 + 4096)	/* largest H4 packet we accept, plus slack */
+
+static struct hci_dev *vbt_hdev;
+static DEFINE_SPINLOCK(rx_lock);
+static u8 rx_buf[RX_MAX];
+static unsigned int rx_len;
+static bool vbt_running;
+
+/* Length of the complete H4 packet at the start of buf, 0 if more bytes are
+ * needed, or -1 if the type byte is not valid. */
+static int h4_len(const u8 *b, unsigned int n)
+{
+	if (n < 1)
+		return 0;
+	switch (b[0]) {
+	case HCI_EVENT_PKT:
+		return n < 3 ? 0 : 3 + b[2];
+	case HCI_ACLDATA_PKT:
+		return n < 5 ? 0 : 5 + get_unaligned_le16(b + 3);
+	case HCI_SCODATA_PKT:
+		return n < 4 ? 0 : 4 + b[3];
+	case HCI_ISODATA_PKT:
+		return n < 5 ? 0 : 5 + (get_unaligned_le16(b + 3) & 0x3fff);
+	default:
+		return -1;
+	}
+}
+
+static void vbt_deliver(const u8 *pkt, unsigned int len)
+{
+	struct sk_buff *skb;
+
+	skb = bt_skb_alloc(len - 1, GFP_ATOMIC);
+	if (!skb) {
+		vbt_hdev->stat.err_rx++;
+		return;
+	}
+	hci_skb_pkt_type(skb) = pkt[0];
+	skb_put_data(skb, pkt + 1, len - 1);
+	hci_recv_frame(vbt_hdev, skb);
+}
+
+/* STP calls this with each BT payload; payloads may split or join packets. */
+static void vbt_stp_rx(const u8 *data, int size)
+{
+	unsigned long flags;
+	int need;
+
+	if (!vbt_hdev || size <= 0)
+		return;
+
+	spin_lock_irqsave(&rx_lock, flags);
+	if (rx_len + size > RX_MAX) {
+		bt_dev_err(vbt_hdev, "rx overflow, dropping %u bytes", rx_len);
+		rx_len = 0;
+		if (size > RX_MAX)
+			goto out;
+	}
+	memcpy(rx_buf + rx_len, data, size);
+	rx_len += size;
+
+	while (rx_len) {
+		need = h4_len(rx_buf, rx_len);
+		if (need < 0) {
+			bt_dev_err(vbt_hdev, "bad H4 type %#x, resync", rx_buf[0]);
+			rx_len = 0;
+			break;
+		}
+		if (need == 0 || need > rx_len)
+			break;
+		vbt_hdev->stat.byte_rx += need;
+		vbt_deliver(rx_buf, need);
+		memmove(rx_buf, rx_buf + need, rx_len - need);
+		rx_len -= need;
+	}
+out:
+	spin_unlock_irqrestore(&rx_lock, flags);
+}
+
+static int vbt_open(struct hci_dev *hdev)
+{
+	if (vbt_running)
+		return 0;
+	spin_lock_irq(&rx_lock);
+	rx_len = 0;
+	spin_unlock_irq(&rx_lock);
+
+	mtk_wcn_stp_set_bluez(1);
+	mtk_wcn_stp_register_if_rx(vbt_stp_rx);
+	if (!mtk_wcn_wmt_func_on(WMTDRV_TYPE_BT)) {
+		bt_dev_err(hdev, "WMT could not power on Bluetooth");
+		mtk_wcn_stp_register_if_rx(NULL);
+		mtk_wcn_stp_set_bluez(0);
+		return -EIO;
+	}
+	vbt_running = true;
+	return 0;
+}
+
+static int vbt_close(struct hci_dev *hdev)
+{
+	if (!vbt_running)
+		return 0;
+	vbt_running = false;
+	mtk_wcn_wmt_func_off(WMTDRV_TYPE_BT);
+	mtk_wcn_stp_register_if_rx(NULL);
+	mtk_wcn_stp_set_bluez(0);
+	return 0;
+}
+
+static int vbt_flush(struct hci_dev *hdev)
+{
+	spin_lock_irq(&rx_lock);
+	rx_len = 0;
+	spin_unlock_irq(&rx_lock);
+	return 0;
+}
+
+/* The firmware does not answer Read Synchronization Train Parameters, which
+ * BlueZ sends during init; answer it here (as the old vhci bridge did). */
+static bool vbt_fake_cmd(struct hci_dev *hdev, struct sk_buff *skb)
+{
+	static const u8 sync_train_evt[] = {
+		0x0e, 0x0b, 0x01, 0x77, 0x0c, 0x00, 0x80, 0x00,
+		0x00, 0x00, 0x02, 0x00, 0x00 };
+	struct sk_buff *evt;
+
+	if (hci_skb_pkt_type(skb) != HCI_COMMAND_PKT || skb->len < 2 ||
+	    get_unaligned_le16(skb->data) != 0x0c77)
+		return false;
+	evt = bt_skb_alloc(sizeof(sync_train_evt) - 1, GFP_KERNEL);
+	if (evt) {
+		hci_skb_pkt_type(evt) = HCI_EVENT_PKT;
+		skb_put_data(evt, sync_train_evt, sizeof(sync_train_evt));
+		hci_recv_frame(hdev, evt);
+	}
+	return true;
+}
+
+static int vbt_send(struct hci_dev *hdev, struct sk_buff *skb)
+{
+	int tries, sent = 0;
+
+	if (!vbt_running) {
+		kfree_skb(skb);
+		return -ENETDOWN;
+	}
+	if (vbt_fake_cmd(hdev, skb)) {
+		kfree_skb(skb);
+		return 0;
+	}
+
+	switch (hci_skb_pkt_type(skb)) {
+	case HCI_COMMAND_PKT:
+		hdev->stat.cmd_tx++;
+		break;
+	case HCI_ACLDATA_PKT:
+		hdev->stat.acl_tx++;
+		break;
+	case HCI_SCODATA_PKT:
+		hdev->stat.sco_tx++;
+		break;
+	}
+	memcpy(skb_push(skb, 1), &hci_skb_pkt_type(skb), 1);
+
+	for (tries = 0; tries < 50; tries++) {
+		sent = mtk_wcn_stp_send_data(skb->data, skb->len, BT_TASK_INDX);
+		if (sent > 0)
+			break;
+		usleep_range(1000, 2000);	/* STP tx window full */
+	}
+	if (sent != skb->len) {
+		bt_dev_err(hdev, "STP send failed (%d of %u)", sent, skb->len);
+		hdev->stat.err_tx++;
+		kfree_skb(skb);
+		return -EIO;
+	}
+	hdev->stat.byte_tx += skb->len;
+	kfree_skb(skb);
+	return 0;
+}
+
+static int __init vbt_init(void)
+{
+	struct hci_dev *hdev;
+	int err;
+
+	hdev = hci_alloc_dev();
+	if (!hdev)
+		return -ENOMEM;
+	hdev->bus = HCI_SDIO;	/* on-chip, closest match */
+	hdev->open = vbt_open;
+	hdev->close = vbt_close;
+	hdev->flush = vbt_flush;
+	hdev->send = vbt_send;
+	vbt_hdev = hdev;
+
+	err = hci_register_dev(hdev);
+	if (err < 0) {
+		vbt_hdev = NULL;
+		hci_free_dev(hdev);
+		return err;
+	}
+	return 0;
+}
+
+static void __exit vbt_exit(void)
+{
+	struct hci_dev *hdev = vbt_hdev;
+
+	hci_unregister_dev(hdev);
+	vbt_close(hdev);
+	vbt_hdev = NULL;
+	hci_free_dev(hdev);
+}
+
+module_init(vbt_init);
+module_exit(vbt_exit);
+MODULE_DESCRIPTION("Bluetooth over MediaTek WMT/STP for MT6835 (Moto G Power 2026)");
+MODULE_LICENSE("GPL");
+MODULE_SOFTDEP("pre: wmt_drv bluetooth");

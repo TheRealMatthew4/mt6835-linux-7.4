@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 TheRealMatthew4
+[Unit]
+Description=Wi-Fi and Bluetooth for the 7.4 kernel port
+ConditionKernelVersion=7.4*
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/vegas74-wifi start
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 TheRealMatthew4
 # Build a boot_a image for the Motorola Moto G Power 2026 (vegas).
 #   BUSYBOX=<static aarch64 busybox> [TOUCH_FW=<file>] vegas/build.sh <build dir> <output image>
 # TOUCH_FW is the touch firmware from your own phone. It is not included here.

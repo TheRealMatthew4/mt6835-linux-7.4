@@ -2,8 +2,21 @@
 
 Work in progress. This branch adds the phone to Haipeng Lin's MT6835 port and gets deep sleep (s2idle) working: the SoC
 stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and USB. Asleep it draws about 19 mA.
+Arch Linux boots from a microSD card, with Wi-Fi, Bluetooth and sound.
 
 ## Credits
+
+**This port, by [TheRealMatthew4](https://github.com/TheRealMatthew4)** (working with Claude), on top of Haipeng Lin's
+work:
+
+- The vegas board file: pins, supplies and devices of this phone.
+- Drivers for the FT8725 panel and touchscreen and the AW99703 backlight, brought to 7.4.
+- Display scan-out through this phone's hypervisor, and its restore after sleep.
+- Deep sleep: the SPM driver (`mt6835-lpm.c`) and the IOMMU, SMI, power domain, USB and microSD fixes.
+- Sound: the I2S3 output, the speaker and earpiece amplifiers, microphones, headset jack and the ALSA UCM profile.
+- Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
+
+Built on:
 
 - **Haipeng Lin** wrote the MT6835 and MT6377 support this stands on:
   [xt2575-mainline-linux](https://github.com/jimmielin/xt2575-mainline-linux), kernel branch
@@ -32,13 +45,19 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Wake by RTC alarm and by power button, picture correct | works |
 | Sleep drain | **18.9 mA** (5 minutes unplugged, one unbroken sleep, by the PMIC's charge counter). It was 85 mA before items 5 to 8 below. About 250 mA awake with the screen on |
 | microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
-| Booting a system from microSD, Wi-Fi, Bluetooth, sound, modem, cameras | not in this image yet |
+| Arch Linux from microSD | works, including deep sleep. This branch's `init.vegas` still boots to the test shell; the initramfs that switches to the card is not included |
+| Wi-Fi | works, off during sleep. Needs extra modules, see below |
+| Bluetooth | the adapter comes up; pairing a device is not tested |
+| Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
+| Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
+| Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged) |
+| Modem, cameras, battery charging control | not working yet |
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
 is not known.
 
-This boots to a small test shell, not a full system. Debug messages are still in the drivers.
+The image built here boots to a small test shell. Debug messages are still in the drivers.
 
 ## What sleep needed
 
@@ -77,6 +96,19 @@ Needs clang/LLVM, `mkbootimg`, and a static aarch64 busybox:
 ```bash
 BUSYBOX=/path/to/busybox TOUCH_FW=/path/to/focaltech_ts_fw_txd_ft8725.bin vegas/build.sh ../build-vegas boot-vegas.img
 ```
+
+## Wi-Fi, Bluetooth and sound
+
+These need files on the root file system that are not all in this repository.
+
+- **Speaker amplifiers** are modules (`make modules`) and need `aw88395_acf.bin` and `aw88166_acf.bin` from your own
+  phone's firmware. They are not included. Without them the sound card does not appear.
+- **ALSA profile:** copy `vegas/ucm2/conf.d` and `vegas/ucm2/MediaTek` into `/usr/share/alsa/ucm2/`.
+- **Wi-Fi and Bluetooth** use Haipeng Lin's port of MediaTek's GPL connectivity drivers and the `wmt-init` helper from
+  [xt2575-mainline-linux](https://github.com/jimmielin/xt2575-mainline-linux), built against this kernel, plus the radio
+  firmware from your own phone. `vegas/wifi/btstp` is our Bluetooth driver on top of them; `vegas/wifi/vegas74-wifi` with
+  its service and sleep hook loads everything and powers the radio off around sleep (the chip does not sleep deeply
+  while it is on).
 
 ## Flashing, at your own risk
 

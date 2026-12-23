@@ -6,6 +6,8 @@
  * speaker amplifiers and its earpiece amplifier listen on I2S3. The AFE
  * registers are those of the MT8192; the programming follows
  * mt8192-dai-i2s.c (Copyright (c) 2020 MediaTek Inc.).
+ *
+ * Copyright (c) 2026 TheRealMatthew4
  */
 
 #include <linux/regmap.h>

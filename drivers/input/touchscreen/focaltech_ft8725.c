@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * FocalTech FT8725 zero-flash SPI touchscreen driver (Moto G Power 2026 / vegas)
+ *
+ * Copyright (c) 2026 TheRealMatthew4
  */
 
 #include <linux/delay.h>

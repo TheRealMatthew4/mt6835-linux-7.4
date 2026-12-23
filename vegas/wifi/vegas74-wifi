@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 TheRealMatthew4
+# Wi-Fi and Bluetooth on the 7.4 port: vegas74-wifi start|off|on
+# Modules are Haipeng Lin's 7.4 port of MediaTek's GPL connectivity drivers,
+# and wmt-init is their helper (github.com/jimmielin/xt2575-mainline-linux).
+D=/usr/local/lib/vegas-wifi/$(uname -r); R=/run/vegas74-wifi
+power() { for i in 1 2 3 4 5; do echo "$1" > /dev/wmtWifi && return 0; sleep 2; done; return 1; }
+case $1 in
+start)
+	[ -d "$D" ] || { echo "no modules for $(uname -r)"; exit 1; }
+	mkdir -p $R
+	for m in btif_drv wmt_drv; do [ -d /sys/module/$m ] || insmod $D/$m.ko || exit 1; done
+	systemd-run -q --unit=vegas74-wmtinit -p StandardOutput=file:$R/wmt.log -p StandardError=file:$R/wmt.log $D/wmt-init -k
+	for i in $(seq 1 100); do grep -q 'stp mode: 0' $R/wmt.log 2>/dev/null && break; sleep 0.2; done
+	grep -q 'stp mode: 0' $R/wmt.log || { echo "radio core did not start"; cat $R/wmt.log; exit 1; }
+	for m in wmt_chrdev_wifi wlan_drv_gen4m_6835; do [ -d /sys/module/$m ] || insmod $D/$m.ko || exit 1; done
+	# the driver logs hundreds of lines a minute by default
+	echo 0xff:0x03 > /proc/net/wlan/dbgLevel 2>/dev/null
+	power 1
+	echo 0xff:0x03 > /proc/net/wlan/dbgLevel 2>/dev/null
+	# Bluetooth shares the radio, over the same link
+	[ -d /sys/module/vegas_btstp ] || insmod $D/vegas_btstp.ko || echo "Bluetooth failed to load"
+	;;
+# While Wi-Fi is powered the radio holds the chip's clock and power requests,
+# and system sleep releases nothing. Power it off to sleep.
+off)
+	mkdir -p $R
+	# rfkill closes hci0, which powers the Bluetooth function off
+	rfkill -rn -o TYPE,SOFT | grep -q '^bluetooth unblocked' && { rfkill block bluetooth; touch $R/bt-was-on; }
+	[ -e /sys/class/net/wlan0 ] && echo 0 > /dev/wmtWifi && touch $R/was-on
+	true ;;
+on)
+	[ -e $R/was-on ] && { rm -f $R/was-on; power 1; }
+	[ -e $R/bt-was-on ] && { rm -f $R/bt-was-on; rfkill unblock bluetooth; }
+	true ;;
+*) echo "usage: $0 start|off|on"; exit 2 ;;
+esac
