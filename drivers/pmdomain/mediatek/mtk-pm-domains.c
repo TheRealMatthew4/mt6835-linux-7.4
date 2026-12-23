@@ -700,6 +700,7 @@ static int scpsys_power_on(struct generic_pm_domain *genpd)
 	struct scpsys *scpsys = pd->scpsys;
 	int ret;
 
+	pr_info("scpsys: %s power ON\n", pd->genpd.name);
 	ret = scpsys_regulator_enable(pd->supply);
 	if (ret)
 		return ret;
@@ -855,6 +856,7 @@ static int scpsys_power_off(struct generic_pm_domain *genpd)
 {
 	struct scpsys_domain *pd = container_of(genpd, struct scpsys_domain, genpd);
 
+	pr_info("scpsys: %s power OFF\n", pd->genpd.name);
 	return scpsys_power_off_internal(pd);
 }
 

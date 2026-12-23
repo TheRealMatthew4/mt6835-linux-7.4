@@ -33,6 +33,7 @@
 #define SMI_M4U_TH			0x234
 #define SMI_FIFO_TH1			0x238
 #define SMI_FIFO_TH2			0x23c
+#define SMI_PREULTRA_MASK1		0x244
 #define SMI_DCM				0x300
 #define SMI_DUMMY			0x444
 
@@ -86,6 +87,7 @@
 })
 
 #define SMI_COMMON_INIT_REGS_NR		6
+#define SMI_COMMON_INFRA_SUB_NR		2
 #define SMI_LARB_PORT_NR_MAX		32
 
 #define MTK_SMI_FLAG_THRT_UPDATE	BIT(0)
@@ -126,6 +128,8 @@ struct mtk_smi_common_plat {
 	u32			bus_sel; /* Balance some larbs to enter mmu0 or mmu1 */
 
 	const struct mtk_smi_reg_pair	*init;
+	/* for the infra sub commons between this common and the EMI */
+	const struct mtk_smi_reg_pair	*infra_sub_init;
 };
 
 struct mtk_smi_larb_gen {
@@ -146,6 +150,7 @@ struct mtk_smi {
 		void __iomem		*base;	      /* only for gen2 */
 	};
 	struct device			*smi_common_dev; /* for sub common */
+	void __iomem			*infra_sub_base[SMI_COMMON_INFRA_SUB_NR];
 	const struct mtk_smi_common_plat *plat;
 };
 
@@ -804,6 +809,13 @@ static const struct mtk_smi_reg_pair mtk_smi_common_mt8195_init[SMI_COMMON_INIT_
 	{SMI_DUMMY, 0x1},
 };
 
+/* Lost when MM_INFRA powers off; same values as the vendor driver. */
+static const struct mtk_smi_reg_pair mtk_smi_infra_sub_mt6835_init[SMI_COMMON_INIT_REGS_NR] = {
+	{SMI_L1LEN, 0xa},
+	{SMI_PREULTRA_MASK1, 0x2105},
+	{SMI_DUMMY, 0x1},
+};
+
 static const struct mtk_smi_common_plat mtk_smi_common_gen1 = {
 	.type     = MTK_SMI_GEN1,
 };
@@ -830,6 +842,7 @@ static const struct mtk_smi_common_plat mtk_smi_common_mt6835 = {
 	.has_gals = true,
 	.bus_sel  = F_MMU1_LARB(1) | F_MMU1_LARB(3) | F_MMU1_LARB(6),
 	.init     = mtk_smi_common_mt8195_init,
+	.infra_sub_init = mtk_smi_infra_sub_mt6835_init,
 };
 
 static const struct mtk_smi_common_plat mtk_smi_common_mt6893 = {
@@ -935,7 +948,7 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct mtk_smi *common;
-	int ret, clk_required = MTK_SMI_COM_REQ_CLK_NR;
+	int i, ret, clk_required = MTK_SMI_COM_REQ_CLK_NR;
 
 	common = devm_kzalloc(dev, sizeof(*common), GFP_KERNEL);
 	if (!common)
@@ -973,6 +986,15 @@ static int mtk_smi_common_probe(struct platform_device *pdev)
 			return PTR_ERR(common->base);
 	}
 
+	for (i = 0; common->plat->infra_sub_init && i < SMI_COMMON_INFRA_SUB_NR; i++) {
+		/* Optional second and third "reg" entries. */
+		if (!platform_get_resource(pdev, IORESOURCE_MEM, i + 1))
+			break;
+		common->infra_sub_base[i] = devm_platform_ioremap_resource(pdev, i + 1);
+		if (IS_ERR(common->infra_sub_base[i]))
+			return PTR_ERR(common->infra_sub_base[i]);
+	}
+
 	/* link its smi-common if this is smi-sub-common */
 	if (common->plat->type == MTK_SMI_GEN2_SUB_COMM) {
 		ret = mtk_smi_device_link_common(dev, &common->smi_common_dev);
@@ -999,8 +1021,9 @@ static int __maybe_unused mtk_smi_common_resume(struct device *dev)
 {
 	struct mtk_smi *common = dev_get_drvdata(dev);
 	const struct mtk_smi_reg_pair *init = common->plat->init;
+	const struct mtk_smi_reg_pair *sub = common->plat->infra_sub_init;
 	u32 bus_sel = common->plat->bus_sel; /* default is 0 */
-	int ret, i;
+	int ret, i, j;
 
 	ret = clk_bulk_prepare_enable(common->clk_num, common->clks);
 	if (ret)
@@ -1009,10 +1032,21 @@ static int __maybe_unused mtk_smi_common_resume(struct device *dev)
 	if (common->plat->type != MTK_SMI_GEN2)
 		return 0;
 
+	/* Downstream first: these sit between this common and the EMI. */
+	for (j = 0; j < SMI_COMMON_INFRA_SUB_NR && common->infra_sub_base[j]; j++) {
+		pr_info("vegas: smi infra sub%d was %#x %#x %#x\n", j,
+			readl(common->infra_sub_base[j] + SMI_L1LEN),
+			readl(common->infra_sub_base[j] + SMI_PREULTRA_MASK1),
+			readl(common->infra_sub_base[j] + SMI_DUMMY));
+		for (i = 0; i < SMI_COMMON_INIT_REGS_NR && sub[i].offset; i++)
+			writel(sub[i].value, common->infra_sub_base[j] + sub[i].offset);
+	}
+
 	for (i = 0; i < SMI_COMMON_INIT_REGS_NR && init && init[i].offset; i++)
 		writel_relaxed(init[i].value, common->base + init[i].offset);
 
 	writel(bus_sel, common->base + SMI_BUS_SEL);
+	mtk_iommu_restore_after_smi_resume();
 	return 0;
 }
 

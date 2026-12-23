@@ -186,6 +186,8 @@ struct mtk_iommu_iova_region {
 	unsigned long long	size;
 };
 
+static struct mtk_iommu_data *mtk_iommu_mm_data;
+
 struct mtk_iommu_suspend_reg {
 	u32			misc_ctrl;
 	u32			dcm_dis;
@@ -307,6 +309,35 @@ static void mtk_iommu_unbind(struct device *dev)
 }
 
 static const struct iommu_ops mtk_iommu_ops;
+
+/*
+ * MT6835 (Motorola vegas): part of the MM IOMMU's state (registers 0x008,
+ * 0x064, 0x070 and the secure banks) belongs to the firmware and is lost with
+ * MM_INFRA's power. The stock driver asks the firmware to initialise, back up
+ * and restore it through SiP call 0x514: argument = type << 24 | id << 16 | cmd,
+ * cmd 0x400 init, 0x402 backup, 0x403 restore (found in the stock
+ * iommu_secure.ko, called from mtk_iommu_hw_init and the runtime PM hooks).
+ */
+#define VEGAS_IOMMU_SEC_INIT		0x400
+#define VEGAS_IOMMU_SEC_BACKUP		0x402
+#define VEGAS_IOMMU_SEC_RESTORE		0x403
+
+static void mtk_iommu_vegas_sec_arg(const struct mtk_iommu_data *data, u32 cmd, u32 arg)
+{
+	struct arm_smccc_res res;
+
+	if (!MTK_IOMMU_IS_TYPE(data->plat_data, MTK_IOMMU_TYPE_MM) ||
+	    !of_machine_is_compatible("motorola,vegas"))
+		return;
+
+	arm_smccc_smc(MTK_SIP_KERNEL_IOMMU_CONTROL, cmd, arg, 0, 0, 0, 0, 0, &res);
+	dev_info(data->dev, "firmware iommu cmd %#x(%u) -> %#lx\n", cmd, arg, res.a0);
+}
+
+static void mtk_iommu_vegas_sec(const struct mtk_iommu_data *data, u32 cmd)
+{
+	mtk_iommu_vegas_sec_arg(data, cmd, 0);
+}
 
 static int mtk_iommu_hw_init(const struct mtk_iommu_data *data, unsigned int bankid);
 
@@ -1160,6 +1191,7 @@ static int mtk_iommu_hw_init(const struct mtk_iommu_data *data, unsigned int ban
 		return -ENODEV;
 	}
 
+	mtk_iommu_vegas_sec(data, VEGAS_IOMMU_SEC_INIT);
 	return 0;
 }
 
@@ -1416,6 +1448,16 @@ static int mtk_iommu_probe(struct platform_device *pdev)
 	}
 
 	platform_set_drvdata(pdev, data);
+	if (of_machine_is_compatible("motorola,vegas") && MTK_IOMMU_IS_TYPE(data->plat_data, MTK_IOMMU_TYPE_MM))
+	{
+		mtk_iommu_mm_data = data;
+		/*
+		 * Keep CG0 bit 2 (IOMMU register access) ungated for good: gating it
+		 * before DISP's bus protection makes that handshake time out.
+		 */
+		if (data->bclk)
+			clk_prepare_enable(data->bclk);
+	}
 	mutex_init(&data->mutex);
 
 	if (MTK_IOMMU_HAS_FLAG(data->plat_data, SHARE_PGTABLE)) {
@@ -1508,30 +1550,17 @@ static int __maybe_unused mtk_iommu_runtime_suspend(struct device *dev)
 		reg->int_main_control[i] = readl_relaxed(base + REG_MMU_INT_MAIN_CONTROL);
 		reg->ivrp_paddr[i] = readl_relaxed(base + REG_MMU_IVRP_PADDR);
 	} while (++i < data->plat_data->banks_num);
+	mtk_iommu_vegas_sec(data, VEGAS_IOMMU_SEC_BACKUP);
 	clk_disable_unprepare(data->bclk);
 	return 0;
 }
 
-static int __maybe_unused mtk_iommu_runtime_resume(struct device *dev)
+static void mtk_iommu_restore_regs(struct mtk_iommu_data *data)
 {
-	struct mtk_iommu_data *data = dev_get_drvdata(dev);
 	struct mtk_iommu_suspend_reg *reg = &data->reg;
 	struct mtk_iommu_domain *m4u_dom;
 	void __iomem *base;
-	int ret, i = 0;
-
-	ret = clk_prepare_enable(data->bclk);
-	if (ret) {
-		dev_err(data->dev, "Failed to enable clk(%d) in resume\n", ret);
-		return ret;
-	}
-
-	/*
-	 * Uppon first resume, only enable the clk and return, since the values of the
-	 * registers are not yet set.
-	 */
-	if (!reg->wr_len_ctrl)
-		return 0;
+	int i = 0;
 
 	base = data->bank[i].base;
 	writel_relaxed(reg->wr_len_ctrl, base + REG_MMU_WR_LEN_CTRL);
@@ -1555,9 +1584,80 @@ static int __maybe_unused mtk_iommu_runtime_resume(struct device *dev)
 	 * in which case it will lack the necessary tlb flush.
 	 * Thus, make sure to update the tlb after each PM resume.
 	 */
+}
+
+static int __maybe_unused mtk_iommu_runtime_resume(struct device *dev)
+{
+	struct mtk_iommu_data *data = dev_get_drvdata(dev);
+	struct mtk_iommu_suspend_reg *reg = &data->reg;
+	struct mtk_iommu_domain *m4u_dom;
+	void __iomem *base;
+	int ret, i = 0;
+
+	/*
+	 * vegas holds bclk across the MM_INFRA power-off, but the power cycle
+	 * resets the gate to "off" behind the clock framework's back, and every
+	 * IOMMU and SMI register write is then dropped. Bounce the held
+	 * reference so the gate is really opened again.
+	 */
+	if (mtk_iommu_mm_data == data && data->bclk && reg->wr_len_ctrl) {
+		clk_disable_unprepare(data->bclk);
+		ret = clk_prepare_enable(data->bclk);
+		if (ret)
+			return ret;
+	}
+
+	ret = clk_prepare_enable(data->bclk);
+	if (ret) {
+		dev_err(data->dev, "Failed to enable clk(%d) in resume\n", ret);
+		return ret;
+	}
+
+	dev_info(dev, "runtime resume: wr_len=%#x misc=%#x ctrl=%#x dom0=%p\n",
+		 reg->wr_len_ctrl, reg->misc_ctrl, reg->ctrl_reg, data->bank[0].m4u_dom);
+	/*
+	 * Uppon first resume, only enable the clk and return, since the values of the
+	 * registers are not yet set.
+	 */
+	if (!reg->wr_len_ctrl)
+		return 0;
+
+	mtk_iommu_restore_regs(data);
+	mtk_iommu_vegas_sec(data, VEGAS_IOMMU_SEC_RESTORE);
+	mtk_iommu_vegas_sec_arg(data, 0x4, 1);	/* ao_secure_dbg_switch(on) */
 	mtk_iommu_tlb_flush_all(data);
+	if (mtk_iommu_mm_data == data)
+		vegas_hypmmu_reapply();
 	return 0;
 }
+
+/*
+ * MT6835: the IOMMU registers sit behind the SMI common's clocks, which come
+ * back after the IOMMU has resumed, so the first restore is silently dropped.
+ * The SMI common calls this once its clocks are up.
+ */
+void mtk_iommu_restore_after_smi_resume(void)
+{
+	struct mtk_iommu_data *data = mtk_iommu_mm_data;
+
+	if (!data || !data->reg.wr_len_ctrl)
+		return;
+	mtk_iommu_restore_regs(data);
+	dev_info(data->dev, "pre-init: 08=%#x 64=%#x 70=%#x\n",
+		 readl_relaxed(data->bank[0].base + 0x08), readl_relaxed(data->bank[0].base + 0x64),
+		 readl_relaxed(data->bank[0].base + 0x70));
+	mtk_iommu_vegas_sec(data, VEGAS_IOMMU_SEC_INIT);
+	dev_info(data->dev, "after init 0x400: 08=%#x 64=%#x 70=%#x\n",
+		 readl_relaxed(data->bank[0].base + 0x08), readl_relaxed(data->bank[0].base + 0x64),
+		 readl_relaxed(data->bank[0].base + 0x70));
+	mtk_iommu_vegas_sec(data, VEGAS_IOMMU_SEC_RESTORE);
+	mtk_iommu_tlb_flush_all(data);
+	vegas_hypmmu_reapply();
+	dev_info(data->dev, "after smi resume: 08=%#x 64=%#x 70=%#x 00=%#x\n",
+		 readl_relaxed(data->bank[0].base + 0x08), readl_relaxed(data->bank[0].base + 0x64),
+		 readl_relaxed(data->bank[0].base + 0x70), readl_relaxed(data->bank[0].base));
+}
+EXPORT_SYMBOL_GPL(mtk_iommu_restore_after_smi_resume);
 
 static const struct dev_pm_ops mtk_iommu_pm_ops = {
 	SET_RUNTIME_PM_OPS(mtk_iommu_runtime_suspend, mtk_iommu_runtime_resume, NULL)
@@ -1627,7 +1727,7 @@ static const u32 mt6835_larb_region_msk[MT8192_MULTI_REGION_NR_MAX][MTK_LARB_NR_
 
 static const struct mtk_iommu_plat_data mt6835_data_mm = {
 	.m4u_plat	= M4U_MT6835,
-	.flags		= HAS_SUB_COMM_3BITS | OUT_ORDER_WR_EN | IOVA_34_EN |
+	.flags		= HAS_BCLK | HAS_SUB_COMM_3BITS | OUT_ORDER_WR_EN | IOVA_34_EN |
 			  MTK_IOMMU_TYPE_MM,
 	.inv_sel_reg	= REG_MMU_INV_SEL_GEN2,
 	.banks_num	= 1,
