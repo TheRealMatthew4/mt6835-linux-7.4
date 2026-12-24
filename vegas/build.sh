@@ -24,5 +24,6 @@ m() { make -C "$src" O="$out" ARCH=arm64 LLVM=1 -j"$(nproc)" "$@"; }
 KCONFIG_ALLCONFIG="$out/allconfig" m allnoconfig
 m mediatek/mt6835-motorola-vegas.dtb
 m Image.gz
+m modules    # writes Module.symvers, which the out of tree modules in vegas/ build against
 mkbootimg --header_version 4 --kernel "$out/arch/arm64/boot/Image.gz" -o "$img"
 echo "built $img"
