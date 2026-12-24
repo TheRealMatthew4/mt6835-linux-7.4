@@ -28,7 +28,12 @@
 	compatible = "motorola,vegas", "mediatek,mt6835";
 
 	aliases {
+		i2c2 = &i2c2;
+		i2c4 = &i2c4;
 		i2c6 = &i2c6;
+		i2c7 = &i2c7;
+		i2c8 = &i2c8;
+		i2c9 = &i2c9;
 	};
 
 	/* The bootloader rewrites this from the DRAM it detected. */
@@ -388,6 +393,75 @@
 			output-high;
 		};
 	};
+
+	i2c7_pins: i2c7-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO141__FUNC_SCL7>,
+				 <PINMUX_GPIO142__FUNC_SDA7>;
+			bias-pull-up;
+		};
+	};
+	i2c2_pins: i2c2-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO131__FUNC_SCL2>,
+				 <PINMUX_GPIO132__FUNC_SDA2>;
+			bias-pull-up;
+		};
+	};
+	i2c4_pins: i2c4-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO135__FUNC_SCL4>,
+				 <PINMUX_GPIO136__FUNC_SDA4>;
+			bias-pull-up;
+		};
+	};
+	i2c8_pins: i2c8-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO143__FUNC_SCL8>,
+				 <PINMUX_GPIO144__FUNC_SDA8>;
+			bias-pull-up;
+		};
+	};
+	i2c9_pins: i2c9-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO145__FUNC_SCL9>,
+				 <PINMUX_GPIO146__FUNC_SDA9>;
+			bias-pull-up;
+		};
+	};
+	cam0_mclk: cam0-mclk {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO91__FUNC_CMMCLK3>;
+		};
+	};
+	cam0_mclk_off: cam0-mclk-off {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO91__FUNC_GPIO91>;
+			output-low;
+		};
+	};
+	cam1_mclk: cam1-mclk {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO88__FUNC_CMMCLK0>;
+		};
+	};
+	cam1_mclk_off: cam1-mclk-off {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO88__FUNC_GPIO88>;
+			output-low;
+		};
+	};
+	cam2_mclk: cam2-mclk {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO90__FUNC_CMMCLK2>;
+		};
+	};
+	cam2_mclk_off: cam2-mclk-off {
+		pins-mclk {
+			pinmux = <PINMUX_GPIO90__FUNC_GPIO90>;
+			output-low;
+		};
+	};
 };
 
 &spmi {
@@ -713,6 +787,125 @@
 		reg = <MT6835_POWER_DOMAIN_MD>;
 		#power-domain-cells = <0>;
 	};
+};
+
+/* Cameras: power and clocks for vegas/camera/ */
+&{/} {
+	camera_power: camera-power {
+		compatible = "vegas,cam-power";
+		pinctrl-names = "default", "cam0_mclk", "cam0_mclk_off",
+				"cam1_mclk", "cam1_mclk_off",
+				"cam2_mclk", "cam2_mclk_off";
+		pinctrl-0 = <&cam0_mclk_off>, <&cam1_mclk_off>, <&cam2_mclk_off>;
+		pinctrl-1 = <&cam0_mclk>;
+		pinctrl-2 = <&cam0_mclk_off>;
+		pinctrl-3 = <&cam1_mclk>;
+		pinctrl-4 = <&cam1_mclk_off>;
+		pinctrl-5 = <&cam2_mclk>;
+		pinctrl-6 = <&cam2_mclk_off>;
+
+		clocks = <&topckgen CLK_TOP_CAMTG_SEL>, <&topckgen CLK_TOP_CAMTG2_SEL>,
+			 <&topckgen CLK_TOP_CAMTG3_SEL>, <&topckgen CLK_TOP_CAMTG4_SEL>,
+			 <&topckgen CLK_TOP_UNIVPLL_192M_D8>;
+		clock-names = "tg0", "tg1", "tg2", "tg3", "mclk24";
+		power-domains = <&spm MT6835_POWER_DOMAIN_CAM_SUBA>;
+		/* camsys main gates, switched together by camsys_on */
+		camsys-clocks = <&camsys_main CLK_CAM_M_LARB13>, <&camsys_main CLK_CAM_M_LARB14>,
+				<&camsys_main CLK_CAM_M_CAM>, <&camsys_main CLK_CAM_M_CAMTG>,
+				<&camsys_main CLK_CAM_M_SENINF>, <&camsys_main CLK_CAM_M_CAMSV1>,
+				<&camsys_main CLK_CAM_M_CAMSV2>, <&camsys_main CLK_CAM_M_CAMSV3>,
+				<&camsys_main CLK_CAM_M_CAM2MM_GALS>,
+				<&camsys_rawa CLK_CAM_RA_LARBX>, <&camsys_rawa CLK_CAM_RA_CAM>,
+				<&camsys_rawa CLK_CAM_RA_CAMTG>,
+				<&topckgen CLK_TOP_CAM_SEL>, <&topckgen CLK_TOP_CAMTM_SEL>,
+				<&topckgen CLK_TOP_SENINF_SEL>, <&topckgen CLK_TOP_SENINF1_SEL>,
+				<&topckgen CLK_TOP_SENINF2_SEL>;
+
+		iovdd-gpios = <&pio 58 GPIO_ACTIVE_HIGH>;
+		cam0-rst-gpios = <&pio 28 GPIO_ACTIVE_HIGH>;
+		cam0-avdd-gpios = <&pio 22 GPIO_ACTIVE_HIGH>;
+		cam0-ois-gpios = <&pio 56 GPIO_ACTIVE_HIGH>;
+		cam1-rst-gpios = <&pio 25 GPIO_ACTIVE_HIGH>;
+		cam1-avdd-gpios = <&pio 35 GPIO_ACTIVE_HIGH>;
+		cam2-rst-gpios = <&pio 27 GPIO_ACTIVE_HIGH>;
+		cam2-avdd-gpios = <&pio 26 GPIO_ACTIVE_HIGH>;
+		cam2-dvdd-gpios = <&pio 10 GPIO_ACTIVE_HIGH>;
+
+		cam0-dvdd-supply = <&cam_dvdd_rear_main>;
+		cam0-af-supply = <&cam_afvdd_rear_main>;
+		cam1-dvdd-supply = <&cam_dvdd_front>;
+		cam2-af-supply = <&cam_afvdd_rear_wide>;
+	};
+};
+
+/* wide camera */
+&i2c2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c2_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+/* front camera */
+&i2c4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c4_pins>;
+	clock-frequency = <1000000>;
+	status = "okay";
+};
+
+&i2c7 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c7_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/* camera LDO PMIC: DVDD for rear main/front, AFVDD for rear main/wide */
+	cam_pmic: aw37004@28 {
+		compatible = "aw37004";
+		reg = <0x28>;
+		cs-gpios = <&pio 20 0>;
+		vin1-gpios = <&pio 40 0>;
+		init-value = <0x00>;
+
+		regulators {
+			cam_dvdd_rear_main: ldo1 {
+				regulator-name = "cam_dvdd_rear_main";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1800000>;
+			};
+			cam_dvdd_front: ldo2 {
+				regulator-name = "cam_dvdd_front";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1800000>;
+			};
+			cam_afvdd_rear_wide: ldo3 {
+				regulator-name = "cam_afvdd_rear_wide";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <4300000>;
+			};
+			cam_afvdd_rear_main: ldo4 {
+				regulator-name = "cam_afvdd_rear_main";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <4300000>;
+			};
+		};
+	};
+};
+
+
+&i2c8 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c8_pins>;
+	clock-frequency = <1000000>;
+	status = "okay";
+};
+
+&i2c9 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c9_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
 };
 
 /*

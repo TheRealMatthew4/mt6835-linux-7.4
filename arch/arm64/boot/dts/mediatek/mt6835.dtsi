@@ -1597,6 +1597,13 @@
 			emi-max-addr = <0x80000000>;
 		};
 
+		camsys_main: clock-controller@1a000000 {
+			compatible = "mediatek,mt6835-camsys_main";
+			reg = <0 0x1a000000 0 0x1000>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_CAM_SUBA>;
+			#clock-cells = <1>;
+		};
+
 		cam_sub1_bus: syscon@1a00c000 {
 			compatible = "mediatek,mt6835-cam-sub1-bus", "syscon";
 			reg = <0 0x1a00c000 0 0x1000>;
@@ -1605,6 +1612,13 @@
 		cam_sub0_bus: syscon@1a00d000 {
 			compatible = "mediatek,mt6835-cam-sub0-bus", "syscon";
 			reg = <0 0x1a00d000 0 0x1000>;
+		};
+
+		camsys_rawa: clock-controller@1a04f000 {
+			compatible = "mediatek,mt6835-camsys_rawa";
+			reg = <0 0x1a04f000 0 0x1000>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_CAM_SUBA>;
+			#clock-cells = <1>;
 		};
 
 		scpsys: syscon@1c001000 {
@@ -1618,14 +1632,17 @@
 				#power-domain-cells = <1>;
 				access-controllers = <&infracfg_ao>, <&vlpcfg_bus>,
 						     <&cam_sub1_bus>, <&cam_sub0_bus>,
-						     <&emi_bus>;
+						     <&emi_bus>, <&camsys_main>;
 				/*
 				 * These blocks are only register maps for bus
 				 * protection; no driver binds to them, so probing
-				 * must not wait for one.
+				 * must not wait for one. The camera clock
+				 * controller has a driver, but that one needs the
+				 * domains first.
 				 */
 				post-init-providers = <&vlpcfg_bus>, <&cam_sub1_bus>,
-						      <&cam_sub0_bus>, <&emi_bus>;
+						      <&cam_sub0_bus>, <&emi_bus>,
+						      <&camsys_main>;
 
 				power-domain@MT6835_POWER_DOMAIN_CONN {
 					reg = <MT6835_POWER_DOMAIN_CONN>;

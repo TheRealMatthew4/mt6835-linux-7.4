@@ -107,6 +107,12 @@
 #define MT6835_CAM_SUB1_PROT_EN_SMI_CAM_SUBA		BIT(1)
 #define MT6835_CAM_SUB0_PROT_EN_SMI_CAM_SUBB		BIT(1)
 
+/* camsys clock gates: a set status bit means the clock is stopped */
+#define MT6835_CAMSYS_CG_SET				0x0004
+#define MT6835_CAMSYS_CG_CLR				0x0008
+#define MT6835_CAMSYS_CG_STA				0x0000
+#define MT6835_CAMSYS_CG_LARB14				BIT(2)
+
 /* Modem */
 #define MT6835_TOP_AXI_PROT_EN_INFRASYS_STA_1_MD	BIT(9)
 #define MT6835_TOP_AXI_PROT_EN_EMISYS_STA_0_MD	(BIT(23) | BIT(24))
@@ -158,6 +164,7 @@ static enum scpsys_bus_prot_block scpsys_bus_prot_blocks_mt6835[] = {
 	BUS_PROT_BLOCK_CAM_SUB1,
 	BUS_PROT_BLOCK_CAM_SUB0,
 	BUS_PROT_BLOCK_EMI,
+	BUS_PROT_BLOCK_CAMSYS,
 };
 
 /*
@@ -273,6 +280,17 @@ static const struct scpsys_domain_data scpsys_domain_data_mt6835[] = {
 		.sram_pdn_bits = BIT(8),
 		.sram_pdn_ack_bits = BIT(12),
 		.bp_cfg = {
+			/*
+			 * CAM_SUB1 acknowledges the protection only while the
+			 * larb14 clock runs. Its clock controller sits in this
+			 * very domain, so it cannot be a clock of the domain:
+			 * open the gate here before protecting the bus, and
+			 * close it again once the bus is released.
+			 */
+			_BUS_PROT(CAMSYS, MT6835_CAMSYS_CG_LARB14,
+				  MT6835_CAMSYS_CG_SET, MT6835_CAMSYS_CG_CLR,
+				  MT6835_CAMSYS_CG_LARB14, MT6835_CAMSYS_CG_STA,
+				  BUS_PROT_INVERTED),
 			MT6835_SUBx_PROT(CAM_SUB1, MT6835_CAM_SUB1_PROT_EN_SMI_CAM_SUBA),
 		},
 		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,

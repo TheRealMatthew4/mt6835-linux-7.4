@@ -49,7 +49,7 @@ Each file's SPDX line is authoritative.
 
 | Part | License |
 |---|---|
-| Kernel and drivers, `vegas/battery/`, `vegas/haptics/`, `vegas/wifi/`, `build.sh`, `init.vegas` | GPL-2.0 (see [`COPYING`](../COPYING)) |
+| Kernel and drivers, `vegas/battery/`, `vegas/haptics/`, `vegas/camera/`, `vegas/wifi/`, `build.sh`, `init.vegas` | GPL-2.0 (see [`COPYING`](../COPYING)) |
 | Board device trees | as their SPDX lines say (GPL-2.0 or MIT / BSD-2-Clause) |
 | `vegas/ucm2/` | BSD-3-Clause ([`ucm2/LICENSE`](ucm2/LICENSE)) |
 | `vegas/charge-guard/`, the two battery and charge `.service` files | MIT ([`charge-guard/LICENSE`](charge-guard/LICENSE)) |
@@ -77,7 +77,8 @@ Each file's SPDX line is authoritative.
 | Volume and power keys | work |
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
-| Modem, cameras | not working yet on this branch |
+| Cameras | partly: power, sensors and CSI receiver are in [`camera/`](camera/); no picture capture on this branch yet |
+| Modem | not working yet |
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
