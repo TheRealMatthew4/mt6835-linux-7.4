@@ -119,9 +119,13 @@ then build. Control it through `/sys/class/leds/vibrator/` (`duration` in ms, th
 
 ## Flashlight
 
-`/sys/class/leds/white:torch/brightness`, `0` to `100`, by software PWM at 100 Hz. Below about 15 the LED stays dark,
-because each pulse needs a few milliseconds before it lights. It drives only the torch pin of the OCP8135; the camera-flash pin
-is held low.
+`/sys/class/leds/white:torch/brightness`, `0` to `100`, using the SoC's PWM at 200 kHz (`pwm-mediatek`, MT7981 register
+layout, channel 1). Two things the OCP8135 needs, found by measuring the light with a camera:
+
+- Below full brightness it only lights if it was woken first: from off, write `100`, wait 20 ms, then write the level.
+- Below about 20 it stays nearly dark.
+
+Only the torch pin is driven; the camera-flash pin is held low.
 
 ## Sound under PipeWire
 
