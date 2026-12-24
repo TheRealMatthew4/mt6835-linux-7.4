@@ -29,6 +29,7 @@
 
 	aliases {
 		i2c2 = &i2c2;
+		i2c3 = &i2c3;
 		i2c4 = &i2c4;
 		i2c6 = &i2c6;
 		i2c7 = &i2c7;
@@ -405,6 +406,13 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO131__FUNC_SCL2>,
 				 <PINMUX_GPIO132__FUNC_SDA2>;
+			bias-pull-up;
+		};
+	};
+	i2c3_pins: i2c3-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO133__FUNC_SCL3>,
+				 <PINMUX_GPIO134__FUNC_SDA3>;
 			bias-pull-up;
 		};
 	};
@@ -853,6 +861,21 @@
 	pinctrl-0 = <&i2c2_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+};
+
+/* NXP SN220E NFC controller (the eSIM sits inside the same chip) */
+&i2c3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c3_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	nfc@28 {
+		compatible = "nxp,nxp-nci-i2c";
+		reg = <0x28>;
+		interrupts-extended = <&pio 41 IRQ_TYPE_EDGE_RISING>;
+		enable-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
+	};
 };
 
 /* front camera */
