@@ -533,6 +533,15 @@
 				regulator-always-on;
 			};
 
+			/* GPU SRAM supply; the bootloader leaves it at 750 mV */
+			mt6377_vsram_others: vsram-others {
+				regulator-name = "vsram_others";
+				regulator-min-microvolt = <750000>;
+				regulator-max-microvolt = <900000>;
+				regulator-ramp-delay = <6250>;
+				regulator-always-on;
+			};
+
 			/* microSD card supply */
 			mt6377_vmch: vmch {
 				regulator-name = "vmch";
@@ -934,6 +943,7 @@
 
 &gpu {
 	mali-supply = <&mt6319_vbuck3>;
+	sram-supply = <&mt6377_vsram_others>;
 	status = "okay";
 };
 

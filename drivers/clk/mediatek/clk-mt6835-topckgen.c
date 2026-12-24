@@ -10,6 +10,7 @@
  */
 #include <dt-bindings/clock/mediatek,mt6835-clock.h>
 
+#include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/module.h>
 #include <linux/of_device.h>
@@ -950,17 +951,46 @@ static const struct mtk_composite top_composites[] = {
 };
 
 /*
- * The GPU runs from mfgpll through mfg_pll_sel. While mfgpll relocks to a
- * new rate, park the mux on the GPU reference clock (parent 0), as
- * MediaTek's GPU driver does.
+ * The GPU runs from mfgpll through mfg_pll_sel. While mfgpll relocks to a new
+ * rate, park the mux on the GPU reference clock (parent 0), as MediaTek's GPU
+ * driver does. Unlike the generic mtk_clk_mux_notifier, restore the parent the
+ * clock framework has on record: if PRE_RATE_CHANGE arrives twice, the generic
+ * one saves the bypass parent and leaves the GPU stuck on it.
  */
+struct mt6835_mfg_nb {
+	struct notifier_block nb;
+	const struct clk_ops *ops;
+};
+
+static int mt6835_mfg_mux_cb(struct notifier_block *nb, unsigned long event,
+			     void *_data)
+{
+	struct mt6835_mfg_nb *mnb = container_of(nb, struct mt6835_mfg_nb, nb);
+	struct clk_notifier_data *data = _data;
+	struct clk_hw *hw = __clk_get_hw(data->clk);
+	int idx, ret = 0;
+
+	switch (event) {
+	case PRE_RATE_CHANGE:
+		ret = mnb->ops->set_parent(hw, 0);
+		break;
+	case POST_RATE_CHANGE:
+	case ABORT_RATE_CHANGE:
+		idx = clk_hw_get_parent_index(hw);
+		if (idx >= 0)
+			ret = mnb->ops->set_parent(hw, idx);
+		break;
+	}
+	return notifier_from_errno(ret);
+}
+
 static int clk_mt6835_reg_mfg_mux_notifier(struct device *dev, struct clk *clk)
 {
-	struct mtk_mux_nb *mfg_mux_nb;
+	struct mt6835_mfg_nb *mnb;
 	int i;
 
-	mfg_mux_nb = devm_kzalloc(dev, sizeof(*mfg_mux_nb), GFP_KERNEL);
-	if (!mfg_mux_nb)
+	mnb = devm_kzalloc(dev, sizeof(*mnb), GFP_KERNEL);
+	if (!mnb)
 		return -ENOMEM;
 
 	for (i = 0; i < ARRAY_SIZE(top_muxes); i++)
@@ -969,10 +999,9 @@ static int clk_mt6835_reg_mfg_mux_notifier(struct device *dev, struct clk *clk)
 	if (i == ARRAY_SIZE(top_muxes))
 		return -EINVAL;
 
-	mfg_mux_nb->ops = top_muxes[i].ops;
-	mfg_mux_nb->bypass_index = 0;
-
-	return devm_mtk_clk_mux_notifier_register(dev, clk, mfg_mux_nb);
+	mnb->ops = top_muxes[i].ops;
+	mnb->nb.notifier_call = mt6835_mfg_mux_cb;
+	return devm_clk_notifier_register(dev, clk, &mnb->nb);
 }
 
 static const struct mtk_clk_desc topck_desc = {

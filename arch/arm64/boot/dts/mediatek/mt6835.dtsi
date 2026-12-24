@@ -396,9 +396,9 @@
 	};
 
 	/*
-	 * A subset of MediaTek's GPU table. The SoC allows up to 1.1 GHz, but
-	 * above 790 MHz the GPU SRAM supply would have to rise above 750 mV
-	 * with the GPU supply, which is not handled yet.
+	 * A subset of MediaTek's GPU table, up to the SoC's 1.1 GHz. The two
+	 * voltages are the GPU SRAM supply and the GPU supply: above 790 MHz
+	 * they have to rise together.
 	 */
 	gpu_opp_table: opp-table-gpu {
 		compatible = "operating-points-v2";
@@ -406,37 +406,57 @@
 
 		opp-390000000 {
 			opp-hz = /bits/ 64 <390000000>;
-			opp-microvolt = <675000>;
+			opp-microvolt = <750000>, <675000>;
 		};
 
 		opp-467000000 {
 			opp-hz = /bits/ 64 <467000000>;
-			opp-microvolt = <681250>;
+			opp-microvolt = <750000>, <681250>;
 		};
 
 		opp-545000000 {
 			opp-hz = /bits/ 64 <545000000>;
-			opp-microvolt = <687500>;
+			opp-microvolt = <750000>, <687500>;
 		};
 
 		opp-622000000 {
 			opp-hz = /bits/ 64 <622000000>;
-			opp-microvolt = <693750>;
+			opp-microvolt = <750000>, <693750>;
 		};
 
 		opp-700000000 {
 			opp-hz = /bits/ 64 <700000000>;
-			opp-microvolt = <700000>;
+			opp-microvolt = <750000>, <700000>;
 		};
 
 		opp-745000000 {
 			opp-hz = /bits/ 64 <745000000>;
-			opp-microvolt = <725000>;
+			opp-microvolt = <750000>, <725000>;
 		};
 
 		opp-790000000 {
 			opp-hz = /bits/ 64 <790000000>;
-			opp-microvolt = <750000>;
+			opp-microvolt = <750000>, <750000>;
+		};
+
+		opp-868000000 {
+			opp-hz = /bits/ 64 <868000000>;
+			opp-microvolt = <787500>, <787500>;
+		};
+
+		opp-935000000 {
+			opp-hz = /bits/ 64 <935000000>;
+			opp-microvolt = <818750>, <818750>;
+		};
+
+		opp-1017000000 {
+			opp-hz = /bits/ 64 <1017000000>;
+			opp-microvolt = <862500>, <862500>;
+		};
+
+		opp-1100000000 {
+			opp-hz = /bits/ 64 <1100000000>;
+			opp-microvolt = <900000>, <900000>;
 		};
 	};
 
