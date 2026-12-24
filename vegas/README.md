@@ -106,7 +106,7 @@ voltage only. If the readings are nonsense, `upower` may decide the battery is e
 
 `haptics/` is **AWINIC Technology**'s driver for the motor chip (an AW86224) as **Motorola** publishes it under the GPL in
 [motorola-kernel-modules](https://github.com/MotorolaMobilityLLC/motorola-kernel-modules) (`drivers/misc/awinic/aw862x`),
-changed here to build on 7.4. Build it after the kernel (`make ... modules` once, so the symbol list exists):
+changed here to build on 7.4. Build it after the kernel (`vegas/build.sh` leaves the symbol list it needs):
 
     make -C <this tree> O=<build dir> ARCH=arm64 LLVM=1 M=$PWD/vegas/haptics modules
 
