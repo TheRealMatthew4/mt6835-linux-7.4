@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (c) 2026 TheRealMatthew4
 # Build a boot_a image for the Motorola Moto G Power 2026 (vegas).
-#   BUSYBOX=<static aarch64 busybox> [TOUCH_FW=<file>] vegas/build.sh <build dir> <output image>
-# TOUCH_FW is the touch firmware from your own phone. It is not included here.
+#   BUSYBOX=<static aarch64 busybox> STOCK_PANEL=<panel .ko> [TOUCH_FW=<file>] vegas/build.sh <build dir> <output image>
+# STOCK_PANEL and TOUCH_FW come from your own phone's stock software. Neither is included here.
 set -eo pipefail
-[ $# = 2 ] && [ -f "$BUSYBOX" ] || { sed -n '3,6p' "$0"; exit 1; }
+[ $# = 2 ] && [ -f "$BUSYBOX" ] && [ -f "$STOCK_PANEL" ] || { sed -n '3,6p' "$0"; exit 1; }
 src=$(realpath "$(dirname "$0")/.."); mkdir -p "$1"; out=$(realpath "$1"); img=$(realpath -m "$2")
 bb=$(realpath "$BUSYBOX")
+python3 "$src/vegas/extract-panel.py" "$STOCK_PANEL" "$src/drivers/gpu/drm/panel/panel-focaltech-ft8725-stock.h"
 {
 	echo "dir /dev 755 0 0"
 	echo "nod /dev/console 600 0 0 c 5 1"

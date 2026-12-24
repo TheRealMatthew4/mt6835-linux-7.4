@@ -2,6 +2,9 @@
 /*
  * Awinic AW99703 / Kinetic KTD3136 I2C LED backlight driver.
  *
+ * Motorola publishes its own GPL driver for this chip in motorola-kernel-modules
+ * (drivers/backlight/aw99703).
+ *
  * Copyright (c) 2026 TheRealMatthew4
  */
 

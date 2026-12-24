@@ -32,9 +32,10 @@ Built on:
 - The I2S output follows MediaTek's `mt8192-dai-i2s.c`. The sound profile started from Haipeng Lin's and follows the
   MediaTek MT8192 profile of the [ALSA project](https://github.com/alsa-project/alsa-ucm-conf).
 - Wi-Fi and Bluetooth use MediaTek's GPL connectivity drivers as ported to 7.4 by Haipeng Lin (not copied here).
-- The panel's start-up commands and timings, and parts of the touch controller's loading sequence, were worked out
-  from the drivers in the phone's stock software, so that Linux can drive the same hardware. No code or firmware from
-  those binaries is included.
+- The touch controller's loading steps match FocalTech's GPL driver, and the backlight chip has a GPL driver too,
+  both published by Motorola in [motorola-kernel-modules](https://github.com/MotorolaMobilityLLC/motorola-kernel-modules).
+- The panel's start-up commands, timing and compression settings are **not in this repository**. No published source
+  for this panel was found, so `extract-panel.py` reads them from your own phone's stock module (see Building).
 - The sleep firmware calls and their arguments come from the vendor's GPL `mtk-lpm` modules and the stock device tree.
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
 - Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
@@ -51,8 +52,7 @@ Each file's SPDX line is authoritative.
 | `vegas/ucm2/` | BSD-3-Clause ([`ucm2/LICENSE`](ucm2/LICENSE)) |
 | `vegas/charge-guard/`, the two battery and charge `.service` files | MIT ([`charge-guard/LICENSE`](charge-guard/LICENSE)) |
 
-**No proprietary files are included.** The touch controller needs a firmware file from your own phone's stock
-`vendor` partition (`focaltech_ts_fw_txd_ft8725.bin`). Everything except touch is expected to work without it.
+**No proprietary files are included.** The panel data and the touch firmware come from your own phone (see Building).
 
 ## Status
 
@@ -136,10 +136,18 @@ If you see a white screen and a vblank timeout after resume on another MT6835 de
 
 ## Building
 
-Needs clang/LLVM, `mkbootimg`, and a static aarch64 busybox:
+Needs clang/LLVM, `mkbootimg`, Python 3, a static aarch64 busybox, and two files from **your own phone's** stock
+software. With the stock system rooted, find and copy them:
 
 ```bash
-BUSYBOX=/path/to/busybox TOUCH_FW=/path/to/focaltech_ts_fw_txd_ft8725.bin vegas/build.sh ../build-vegas boot-vegas.img
+adb shell su -c 'find /vendor /vendor_dlkm /lib -name "dsi-panel-mot-vdo-txd-ft8725*.ko" -o -name "focaltech_ts_fw_txd_ft8725.bin"'
+```
+
+The panel module is `STOCK_PANEL` (required: without it there is no picture, and the kernel does not build). The touch
+firmware is `TOUCH_FW` (without it there is no touch). Then:
+
+```bash
+BUSYBOX=/path/to/busybox STOCK_PANEL=/path/to/panel.ko TOUCH_FW=/path/to/focaltech_ts_fw_txd_ft8725.bin vegas/build.sh ../build-vegas boot-vegas.img
 ```
 
 ## Wi-Fi, Bluetooth and sound
