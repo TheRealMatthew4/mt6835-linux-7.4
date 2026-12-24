@@ -68,7 +68,8 @@ Each file's SPDX line is authoritative.
 | microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
 | Arch Linux from microSD | works, including deep sleep. `init.vegas` switches to the first partition of the card (read its security note) |
 | Wi-Fi | works, off during sleep. Needs extra modules, see below |
-| Bluetooth | the adapter comes up; pairing a device is not tested |
+| Bluetooth | works; pairing tested against a PC |
+| Motion sensor (LSM6DSO) | reads through IIO (`lsm6dso_accel`); axis directions not checked |
 | Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged, before the GPU was enabled; not measured since) |
@@ -76,7 +77,7 @@ Each file's SPDX line is authoritative.
 | Volume and power keys | work |
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
-| Modem, cameras | not working yet |
+| Modem, cameras | not working yet on this branch |
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause

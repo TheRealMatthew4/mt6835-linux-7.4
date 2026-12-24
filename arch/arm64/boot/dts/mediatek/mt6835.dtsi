@@ -998,6 +998,20 @@
 			status = "disabled";
 		};
 
+		spi2: spi@11012000 {
+			compatible = "mediatek,mt6835-spi", "mediatek,mt6991-spi";
+			reg = <0 0x11012000 0 0x100>;
+			interrupts = <GIC_SPI 461 IRQ_TYPE_LEVEL_HIGH 0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&topckgen CLK_TOP_UNIVPLL_D6_D2>,
+				 <&topckgen CLK_TOP_SPI_SEL>,
+				 <&pericfg_ao CLK_PERAO_SPI2_BCLK>;
+			clock-names = "parent-clk", "sel-clk", "spi-clk";
+			mediatek,pad-select = <0>;
+			status = "disabled";
+		};
+
 		spi3: spi@11013000 {
 			compatible = "mediatek,mt6835-spi", "mediatek,mt6991-spi";
 			reg = <0 0x11013000 0 0x100>;
