@@ -1,0 +1,11 @@
+[Unit]
+Description=Compass helper: magnetometer and accelerometer samples for the Compass app
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/sbin/vegas-compassd
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

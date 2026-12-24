@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Power the NFC controller, look for a tag for some seconds, power it off again."""
+import socket, struct, sys, time, os
+s = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 16); s.bind((0, 0)); s.settimeout(3)
+def attr(t, d): l = 4 + len(d); return struct.pack("HH", l, t) + d + b"\0" * (-l % 4)
+def send(fam, cmd, attrs=b"", flags=5):
+    body = struct.pack("BBH", cmd, 1, 0) + attrs
+    s.send(struct.pack("IHHII", 16 + len(body), fam, flags, 1, 0) + body)
+def parse(b):
+    out, i = {}, 0
+    while i + 4 <= len(b):
+        l, t = struct.unpack_from("HH", b, i)
+        if l < 4: break
+        out[t & 0x3fff] = b[i+4:i+l]; i += (l + 3) & ~3
+    return out
+def recv():
+    d = s.recv(65536); msgs = []
+    while d:
+        l, t, f, seq, pid = struct.unpack_from("IHHII", d)
+        msgs.append((t, d[16:l])); d = d[(l + 3) & ~3:]
+    return msgs
+send(16, 3, attr(2, b"nfc\0"), 1)
+info = parse(recv()[0][1][4:])
+fam = struct.unpack("H", info[1][:2])[0]
+grp = [struct.unpack("I", parse(g)[2])[0] for g in parse(info[7]).values()]
+for g in grp: s.setsockopt(270, 1, g)
+idx = attr(1, struct.pack("I", int(sys.argv[1]) if len(sys.argv) > 1 else 0))
+def call(cmd, extra=b""):
+    send(fam, cmd, idx + extra)
+    while True:
+        for t, body in recv():
+            if t == 2:
+                e = struct.unpack_from("i", body)[0]
+                return 0 if e == 0 else os.strerror(-e)
+print("power on:", call(2))
+print("start looking:", call(6, attr(13, struct.pack("I", 0xfe))))
+end = time.time() + float(os.environ.get("SECS", "3")); found = False
+while time.time() < end and not found:
+    try:
+        for t, body in recv():
+            if t == fam and body[0] == 9:
+                print("TAG FOUND"); found = True
+    except socket.timeout:
+        pass
+if not found: print("no tag seen"); call(7)
+print("power off:", call(3))

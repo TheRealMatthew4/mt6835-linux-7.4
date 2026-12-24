@@ -1,0 +1,185 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Auto-brightness daemon: reads the light sensor (IIO on mainline, /dev/hf_manager on 5.15)
+and smoothly adjusts /sys/class/backlight/aw99703-bl/brightness.
+
+- Never wakes a sleeping screen (skips whenever brightness == 0).
+- Respects manual brightness slider changes for 60s.
+- Toggleable via /etc/vegas-autobrightness.disabled or /tmp/vegas-autobrightness-off.
+"""
+import glob, math, os, select, signal, struct, sys, time
+
+BL_PATH = "/sys/class/backlight/aw99703-bl/brightness"
+MAX_BL_PATH = "/sys/class/backlight/aw99703-bl/max_brightness"
+DISABLE_FILES = ("/etc/vegas-autobrightness.disabled", "/tmp/vegas-autobrightness-off")
+
+running = True
+def stop(_s, _f):
+    global running
+    running = False
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGINT, stop)
+
+def read_int(path, default=0):
+    try:
+        return int(open(path).read().strip())
+    except Exception:
+        return default
+
+def write_bl(val):
+    try:
+        open(BL_PATH, "w").write(str(int(val)))
+        return True
+    except Exception:
+        return False
+
+def is_disabled():
+    return any(os.path.exists(p) for p in DISABLE_FILES)
+
+def lux_to_brightness(lux, max_bl):
+    # Logarithmic curve tuned for aw99703-bl (0..2047):
+    #   0-2 lux  -> ~9%  (~185)
+    #   10 lux   -> ~22% (~450)
+    #   50 lux   -> ~39% (~800)
+    #   200 lux  -> ~59% (~1200)
+    #   1000 lux -> ~81% (~1660)
+    #   5000+    -> 100% (2047)
+    lux = max(0.0, float(lux))
+    norm = math.log10(lux + 1.0) / math.log10(5001.0)
+    frac = 0.08 + 0.92 * max(0.0, min(1.0, norm))
+    return max(int(max_bl * 0.06), min(max_bl, int(round(max_bl * frac))))
+
+class HubLight:
+    """5.15: the MediaTek sensor hub, light sensor type 5."""
+    def __init__(self):
+        self.fd = os.open("/dev/hf_manager", os.O_RDWR)
+        self.on = False
+
+    def set(self, on):
+        if on == self.on:
+            return
+        cmd = struct.pack("<BBBBqq32s", 5, 1 if on else 0, 0, 0, 500_000_000 if on else 0, 0, b"")
+        try:
+            os.write(self.fd, cmd)
+            self.on = on
+        except OSError:
+            pass
+
+    def read(self):
+        """New lux value, or None; waits up to 1 s."""
+        r, _, _ = select.select([self.fd], [], [], 1.0)
+        if not r:
+            return None
+        buf = os.read(self.fd, 76 * 16)
+        lux = None
+        for off in range(0, len(buf) - 75, 76):
+            _ts, stype, _act, _acc, _ = struct.unpack("<qBBBB", buf[off:off+12])
+            if stype == 5:
+                lux = struct.unpack("<i", buf[off+12:off+16])[0]
+        return lux
+
+    def close(self):
+        self.set(False)
+        os.close(self.fd)
+
+class IIOLight:
+    """Mainline: STK3335 through the kernel's stk3310 driver."""
+    CAL = 0.42   # matched against Android's reading of the same room
+
+    def __init__(self, path):
+        self.path = path
+        # 95 ms integration, gain for up to ~26000 lux raw
+        for name, val in (("in_illuminance_integration_time", "0.094720"),
+                          ("in_illuminance_scale", "0.400000")):
+            with open(f"{path}/{name}", "w") as f:
+                f.write(val)
+        self.scale = float(open(f"{path}/in_illuminance_scale").read())
+
+    def set(self, on):
+        pass
+
+    def read(self):
+        time.sleep(1.0)
+        try:
+            return int(open(f"{self.path}/in_illuminance_raw").read()) * self.scale * self.CAL
+        except (OSError, ValueError):
+            return None
+
+    def close(self):
+        pass
+
+def find_light():
+    if os.path.exists("/dev/hf_manager"):
+        return HubLight()
+    for d in glob.glob("/sys/bus/iio/devices/iio:device*"):
+        try:
+            if open(d + "/name").read().strip() == "stk3310":
+                return IIOLight(d)
+        except OSError:
+            pass
+    return None
+
+def main():
+    light = None
+    for _ in range(60):
+        if os.path.exists(BL_PATH):
+            light = find_light()
+            if light:
+                break
+        time.sleep(1)
+    if not light:
+        sys.exit("no light sensor")
+    max_bl = read_int(MAX_BL_PATH, 2047)
+
+    ema_lux = None
+    last_written_bl = None
+    manual_pause_until = 0.0
+
+    try:
+        while running:
+            cur_bl = read_int(BL_PATH, 0)
+            if cur_bl <= 0 or is_disabled():
+                light.set(False)
+                last_written_bl = None
+                ema_lux = None
+                time.sleep(0.8)
+                continue
+
+            # Detect manual slider adjustment
+            now = time.monotonic()
+            if last_written_bl is not None and abs(cur_bl - last_written_bl) > 40:
+                manual_pause_until = now + 60.0
+                last_written_bl = cur_bl
+
+            light.set(True)
+            lux = light.read()
+            if lux is None or lux < 0:
+                continue
+
+            ema_lux = float(lux) if ema_lux is None else (0.3 * float(lux) + 0.7 * ema_lux)
+            if now < manual_pause_until:
+                continue
+
+            target = lux_to_brightness(ema_lux, max_bl)
+            cur_bl = read_int(BL_PATH, 0)
+            if cur_bl <= 0:
+                continue
+            if abs(target - cur_bl) < max(25, int(cur_bl * 0.08)):
+                last_written_bl = cur_bl
+                continue
+
+            # Smooth 12-step ramp (~0.24s)
+            steps = 12
+            for i in range(1, steps + 1):
+                if not running or read_int(BL_PATH, 0) <= 0:
+                    break
+                v = int(round(cur_bl + (target - cur_bl) * (i / steps)))
+                write_bl(v)
+                last_written_bl = v
+                time.sleep(0.02)
+    finally:
+        light.close()
+
+if __name__ == "__main__":
+    main()

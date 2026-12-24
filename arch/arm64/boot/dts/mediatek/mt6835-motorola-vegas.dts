@@ -553,8 +553,38 @@
 			mt6377_vsram_others: vsram-others {
 				regulator-name = "vsram_others";
 				regulator-min-microvolt = <750000>;
-				regulator-max-microvolt = <900000>;
+				regulator-max-microvolt = <1050000>;
 				regulator-ramp-delay = <6250>;
+				regulator-always-on;
+			};
+
+			/*
+			 * CPU rails, run by the MCUPM firmware. Listed so the
+			 * overclock module can read them; the limits are the
+			 * hardware's, so Linux changes nothing at boot.
+			 */
+			vbuck1 {
+				regulator-name = "mt6377_vbuck1";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-always-on;
+			};
+			vbuck4 {
+				regulator-name = "mt6377_vbuck4";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-always-on;
+			};
+			vsram-proc1 {
+				regulator-name = "mt6377_vsram_proc1";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
+				regulator-always-on;
+			};
+			vsram-proc2 {
+				regulator-name = "mt6377_vsram_proc2";
+				regulator-min-microvolt = <500000>;
+				regulator-max-microvolt = <1293750>;
 				regulator-always-on;
 			};
 
@@ -1125,5 +1155,34 @@
 		compatible = "st,lsm6dso";
 		reg = <0>;
 		spi-max-frequency = <4000000>;
+	};
+};
+
+/*
+ * Internal UFS. The host drivers are modules that nothing loads by itself:
+ * the "Boot Android" action loads them to write boot_a and then reboots.
+ */
+&ufshci {
+	/* one lane in each direction, as on the other MT6835 boards */
+	lanes-per-direction = <1>;
+	vcc-supply = <&mt6377_vemc>;
+	vccq2-supply = <&mt6377_vufs>;
+	status = "okay";
+};
+
+/*
+ * GPU overclocks, above the SoC's 1.1 GHz limit. The GPU boots capped at
+ * 1.1 GHz; these are only reached by raising max_freq in sysfs, at your own
+ * risk.
+ */
+&gpu_opp_table {
+	opp-1500000000 {
+		opp-hz = /bits/ 64 <1500000000>;
+		opp-microvolt = <1050000>, <1050000>;
+	};
+
+	opp-1700000000 {
+		opp-hz = /bits/ 64 <1700000000>;
+		opp-microvolt = <1050000>, <1050000>;
 	};
 };

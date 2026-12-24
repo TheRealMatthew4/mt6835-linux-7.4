@@ -1,0 +1,63 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Root helper for the Compass app: reads the MMC56xx magnetometer (I2C) and the LSM6DSO accelerometer (IIO)
+and writes /run/vegas-compass/sample.json while the app keeps /run/vegas-compass/want fresh (touched < 3 s ago)."""
+import os, fcntl, time, json, glob, signal
+D = "/run/vegas-compass"
+os.makedirs(D, exist_ok=True); os.chmod(D, 0o777)
+running = True
+signal.signal(signal.SIGTERM, lambda *a: globals().__setitem__("running", False))
+
+def find_mag_bus():
+    for p in glob.glob("/sys/bus/i2c/devices/i2c-*"):
+        if os.path.realpath(p).endswith("11ed3000.i2c/i2c-" + p.rsplit("-", 1)[1]) or "11ed3000.i2c" in os.path.realpath(p):
+            return "/dev/i2c-" + p.rsplit("-", 1)[1]
+def find_accel():
+    for p in glob.glob("/sys/bus/iio/devices/iio:device*"):
+        try:
+            if open(p + "/name").read().strip() == "lsm6dso_accel":
+                return p
+        except OSError:
+            pass
+
+fd = None; acc = None; scale = 0.0
+def setup():
+    global fd, acc, scale
+    bus = find_mag_bus(); acc = find_accel()
+    if not bus or not acc:
+        return False
+    fd = os.open(bus, os.O_RDWR); fcntl.ioctl(fd, 0x0706, 0x30)
+    scale = float(open(acc + "/in_accel_scale").read())
+    try: open(acc + "/sampling_frequency", "w").write("416")
+    except OSError: pass
+    return True
+
+def mag():
+    os.write(fd, bytes([0x1b, 0x08])); time.sleep(0.002); os.write(fd, bytes([0x1b, 0x01]))
+    for _ in range(40):
+        os.write(fd, bytes([0x18]))
+        if os.read(fd, 1)[0] & 0x40: break
+        time.sleep(0.003)
+    os.write(fd, bytes([0x00])); d = os.read(fd, 9)
+    return [((d[0]<<12)|(d[1]<<4)|(d[6]>>4)) - 524288, ((d[2]<<12)|(d[3]<<4)|(d[8-4]>>4)) - 524288 if False else ((d[2]<<12)|(d[3]<<4)|(d[7]>>4)) - 524288, ((d[4]<<12)|(d[5]<<4)|(d[8]>>4)) - 524288]
+def accel():
+    return [int(open(f"{acc}/in_accel_{a}_raw").read()) * scale for a in "xyz"]
+
+while running:
+    try:
+        fresh = time.time() - os.stat(D + "/want").st_mtime < 3
+    except OSError:
+        fresh = False
+    if not fresh:
+        time.sleep(0.5); continue
+    if fd is None and not setup():
+        time.sleep(2); continue
+    try:
+        m = mag(); a = accel()
+        tmp = D + "/sample.tmp"
+        open(tmp, "w").write(json.dumps({"t": time.time(), "m": m, "a": a}))
+        os.replace(tmp, D + "/sample.json"); os.chmod(D + "/sample.json", 0o644)
+    except (OSError, ValueError):
+        fd = None
+    time.sleep(0.05)

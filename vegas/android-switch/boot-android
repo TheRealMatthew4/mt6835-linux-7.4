@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+# Write the saved stock Android boot image to boot_a, check it, and reboot.
+set -eu
+IMG=/opt/boot-android-stock.img
+# your own phone's stock image, and its checksum: sha256sum $IMG | cut -d" " -f1 > $IMG.sha256
+EXPECTED=$(cat "$IMG.sha256")
+PART=/dev/disk/by-partlabel/boot_a
+ACTUAL=$(sha256sum "$IMG" | awk "{print \$1}")
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+  echo "ABORT: boot-android-stock.img hash mismatch!" >&2
+  exit 1
+fi
+
+# 7.4 keeps internal storage off; load its driver only for this write.
+if [ ! -e "$PART" ]; then
+  D=/usr/local/lib/vegas/$(uname -r)/ufs
+  for m in ufshcd-core ufshcd-pltfrm ufs-mediatek; do
+    n=$(echo "$m" | tr - _)
+    [ -d "/sys/module/$n" ] || [ -d "/sys/module/${n}_mod" ] || insmod "$D/$m.ko"
+  done
+  for i in $(seq 100); do [ -e "$PART" ] && break; sleep 0.2; done
+  udevadm settle
+fi
+[ -b "$PART" ] || { echo "ABORT: no boot_a partition" >&2; exit 1; }
+
+# Everything on internal storage stays read-only except boot_a.
+DEV=$(readlink -f "$PART")
+for b in /dev/sd*; do blockdev --setro "$b"; done
+blockdev --setrw "${DEV%%[0-9]*}"
+blockdev --setrw "$DEV"
+[ "$(blockdev --getsize64 "$DEV")" = "$(stat -c %s "$IMG")" ] || { echo "ABORT: size mismatch" >&2; exit 1; }
+
+dd if="$IMG" of="$DEV" bs=4M conv=fsync
+sync
+echo 3 > /proc/sys/vm/drop_caches
+if [ "$(sha256sum "$DEV" | awk "{print \$1}")" != "$EXPECTED" ]; then
+  echo "ABORT: boot_a does not read back correctly; do not restart, flash it from a PC" >&2
+  exit 1
+fi
+rm -f /var/lib/archvegas/boot-pending
+exec /usr/bin/reboot

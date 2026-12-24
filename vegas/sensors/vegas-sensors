@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Read live sensor values from MT6835 SCP via /dev/hf_manager."""
+import os, select, struct, sys, time
+
+SENSORS = [
+    (1, "Accelerometer", 1000.0, "m/s^2", 3),
+    (2, "Compass (Mag)", 10000.0, "uT", 3),
+    (4, "Gyroscope",     1000000.0, "rad/s", 3),
+    (5, "Light",         1.0, "lux", 1),
+    (6, "Pressure",      100.0, "hPa", 1),
+    (8, "Proximity",     1.0, "cm", 1),
+]
+
+def iio():
+    """Mainline: the kernel's IIO devices (the compass has its own app)."""
+    import glob
+    dev = {}
+    for d in glob.glob("/sys/bus/iio/devices/iio:device*"):
+        dev[open(d + "/name").read().strip()] = d
+    def num(d, f):
+        return float(open(f"{d}/{f}").read())
+    for name, key, label, unit in (("lsm6dso_accel", "in_accel", "Accelerometer", "m/s^2"),
+                                   ("lsm6dso_gyro", "in_anglvel", "Gyroscope", "rad/s")):
+        if name in dev:
+            v = [num(dev[name], f"{key}_{a}_raw") * num(dev[name], f"{key}_scale") for a in "xyz"]
+            print(f"{label:16s}: x={v[0]:8.3f}, y={v[1]:8.3f}, z={v[2]:8.3f} {unit}")
+    d = dev.get("stk3310")
+    if d:
+        raw = num(d, "in_illuminance_raw") * num(d, "in_illuminance_scale")
+        print(f"{'Light':16s}: {raw * 0.42:.1f} lux")
+        print(f"{'Proximity':16s}: {num(d, 'in_proximity_raw'):.0f} (raw, higher is nearer)")
+    d = dev.get("bmp580")
+    if d:
+        print(f"{'Pressure':16s}: {num(d, 'in_pressure_input') * 10:.2f} hPa")
+
+if not os.path.exists("/dev/hf_manager"):
+    iio()
+    sys.exit(0)
+
+fd = os.open("/dev/hf_manager", os.O_RDWR)
+for st, *_ in SENSORS:
+    try:
+        os.write(fd, struct.pack("<BBBBqq32s", st, 1, 0, 0, 100_000_000, 0, b""))
+    except OSError:
+        pass
+
+latest = {}
+t0 = time.time()
+while time.time() - t0 < 1.5 and len(latest) < len(SENSORS):
+    r, _, _ = select.select([fd], [], [], 0.25)
+    if not r:
+        continue
+    buf = os.read(fd, 76 * 32)
+    for off in range(0, len(buf) - 75, 76):
+        ts, stype, action, accu, _ = struct.unpack("<qBBBB", buf[off:off+12])
+        vals = struct.unpack("<6i", buf[off+12:off+36])
+        latest[stype] = vals
+
+for st, *_ in SENSORS:
+    try:
+        os.write(fd, struct.pack("<BBBBqq32s", st, 0, 0, 0, 0, 0, b""))
+    except OSError:
+        pass
+os.close(fd)
+
+for st, name, div, unit, n in SENSORS:
+    if st not in latest:
+        print(f"{name:16s}: (no reading)")
+        continue
+    v = [latest[st][i] / div for i in range(n)]
+    if n == 3:
+        print(f"{name:16s}: x={v[0]:8.3f}, y={v[1]:8.3f}, z={v[2]:8.3f} {unit}")
+    else:
+        extra = " (FAR)" if st == 8 and v[0] > 0 else (" (NEAR)" if st == 8 else "")
+        print(f"{name:16s}: {v[0]:.2f} {unit}{extra}")

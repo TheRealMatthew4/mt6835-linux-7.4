@@ -1,0 +1,6 @@
+[Unit]
+Description=Vegas CPU overclock guard (heat cut-out, clock re-apply)
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/vegas-gpu-turbo-ctl guard

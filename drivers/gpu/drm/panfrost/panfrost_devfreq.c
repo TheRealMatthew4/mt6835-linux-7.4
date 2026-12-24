@@ -264,6 +264,13 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 	}
 	pfdevfreq->devfreq = devfreq;
 
+	/*
+	 * Boot capped at 1.1 GHz, the SoC's limit; operating points above it are
+	 * overclocks, reached only by raising max_freq in sysfs.
+	 */
+	if (pfdev->comp->devfreq_multi_supply)
+		dev_pm_qos_update_request(&devfreq->user_max_freq_req, 1100000);
+
 	cooling = devfreq_cooling_em_register(devfreq, NULL);
 	if (IS_ERR(cooling))
 		DRM_DEV_INFO(dev, "Failed to register cooling device\n");

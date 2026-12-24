@@ -1,0 +1,12 @@
+[Unit]
+Description=Light-sensor auto-brightness daemon
+After=vegas-load-modules.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/vegas-autobrightness
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
