@@ -117,6 +117,11 @@ come from your own phone too: with stock Android running,
 
 then build. Control it through `/sys/class/leds/vibrator/` (`duration` in ms, then `activate`).
 
+## Flashlight
+
+`/sys/class/leds/white:torch/brightness`, `1` or `0`. It drives only the torch pin of the OCP8135; the camera-flash pin
+is held low.
+
 ## Sound under PipeWire
 
 The PCMs do not open until a route is on, so sound servers saw no speaker. The UCM profile in `vegas/ucm2/` now sets
