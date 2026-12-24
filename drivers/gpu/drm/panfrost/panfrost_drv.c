@@ -972,9 +972,11 @@ static const struct panfrost_compatible mediatek_mt8192_data = {
  * lets those domains power down while the GPU idles. System suspend goes
  * through the same path, so GPU_PM_CLK_DIS must not be set as well.
  */
+static const char * const mt6835_supplies[] = { "sram", "mali", NULL };
 static const struct panfrost_compatible mediatek_mt6835_data = {
-	.num_supplies = ARRAY_SIZE(default_supplies) - 1,
-	.supply_names = default_supplies,
+	.num_supplies = ARRAY_SIZE(mt6835_supplies) - 1,
+	.supply_names = mt6835_supplies,
+	.devfreq_multi_supply = true,
 	.num_pm_domains = 2,
 	.pm_domain_names = mediatek_pm_domains,
 	.pm_features = BIT(GPU_PM_RT) | BIT(GPU_PM_VREG_OFF),

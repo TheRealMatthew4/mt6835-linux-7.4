@@ -99,6 +99,9 @@ struct panfrost_compatible {
 	/* Supplies count and names. */
 	int num_supplies;
 	const char * const *supply_names;
+
+	/* Two supplies, ordered SRAM then core, scaled together by devfreq */
+	bool devfreq_multi_supply;
 	/*
 	 * Number of power domains required, note that values 0 and 1 are
 	 * handled identically, as only values > 1 need special handling.
