@@ -119,7 +119,8 @@ then build. Control it through `/sys/class/leds/vibrator/` (`duration` in ms, th
 
 ## Flashlight
 
-`/sys/class/leds/white:torch/brightness`, `1` or `0`. It drives only the torch pin of the OCP8135; the camera-flash pin
+`/sys/class/leds/white:torch/brightness`, `0` to `100`, by software PWM at 100 Hz. Below about 15 the LED stays dark,
+because each pulse needs a few milliseconds before it lights. It drives only the torch pin of the OCP8135; the camera-flash pin
 is held low.
 
 ## Sound under PipeWire
