@@ -5,6 +5,33 @@ stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, to
 Arch Linux boots from a microSD card, with a Wayland desktop on the Mali GPU (Panfrost), Wi-Fi, Bluetooth, sound,
 the side buttons and battery reporting.
 
+## Warning: heat limits, and no warranty
+
+**Read this before you flash.** This is experimental software, tested on one phone. It comes with **no warranty of any
+kind** (see sections 11 and 12 of [`COPYING`](../COPYING)). You use it at your own risk. It can overheat, crash, lose
+data, or wear out or damage your phone or its battery.
+
+This tree uses the same heat limits as our 6.19 port:
+
+| Limit | Value |
+|---|---|
+| Kernel slows the CPU | **never** |
+| Kernel slows the GPU | 85 °C |
+| Kernel powers the phone off | **113.5 °C** |
+
+- Under heavy CPU load the only protection below 113.5 °C is what the phone's firmware does by itself, which we have
+  not measured.
+- These limits have **not been load tested on 7.4**. Our long Turbo and Ultra tests ran with the earlier, stricter
+  limits (slow at 85 °C, off at 100 °C).
+- The temperature sensors are restored after sleep, but we have **not tested that the hardware over-temperature reboot
+  actually fires**.
+- The guard in [`perf/`](perf/) only acts in Turbo and Ultra, and only if you install its service. No overheating
+  warning is included here.
+- Do not leave the phone busy under a pillow, in a pocket, in direct sun, or unattended on a charger.
+
+For stricter limits, give the CPU zones a `passive` trip with a cooling map and lower the `critical` values in
+`arch/arm64/boot/dts/mediatek/mt6835.dtsi`.
+
 ## Credits
 
 **This port, by [TheRealMatthew4](https://github.com/TheRealMatthew4)** (working with Claude), on top of Haipeng Lin's
@@ -15,6 +42,8 @@ work:
 - Display scan-out through this phone's hypervisor, and its restore after sleep.
 - Deep sleep: the SPM driver (`mt6835-lpm.c`) and the IOMMU, SMI, power domain, USB and microSD fixes.
 - Sound: the I2S3 output, the speaker and earpiece amplifiers, microphones, headset jack and the ALSA UCM profile.
+- Keeping the temperature sensors working after deep sleep (they came back blank), on top of Haipeng Lin's MT6835
+  support in `lvts_thermal.c`.
 - The GPU, the volume-up key, compressed swap, and starting Arch from the card.
 - Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
@@ -44,6 +73,8 @@ Built on:
 - The hypervisor calls that map the display's buffers (`0xbb00ffa4`/`a5`/`a7`) are the ones in MediaTek's GPL
   `mtk_iommu.c`, published by Motorola in [kernel-mtk](https://github.com/MotorolaMobilityLLC/kernel-mtk).
 - The sleep firmware calls and their arguments come from the vendor's GPL `mtk-lpm` modules and the stock device tree.
+- The temperature sensor start-up commands sent again after sleep are those of **MediaTek Inc.**'s GPL
+  `soc_temp_lvts.c`, published by Motorola in [kernel-mtk](https://github.com/MotorolaMobilityLLC/kernel-mtk).
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
 - Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
   upstream.
@@ -83,10 +114,14 @@ Each file's SPDX line is authoritative.
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged, before the GPU was enabled; not measured since) |
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
 | Volume and power keys | work |
+| Temperature sensors | read, including after deep sleep (see the warning above about the limits) |
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
 | Modem | not working yet |
+
+**Known issue:** twice, the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge
+was being read, and the watchdog restarted the phone. The cause is not known.
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
