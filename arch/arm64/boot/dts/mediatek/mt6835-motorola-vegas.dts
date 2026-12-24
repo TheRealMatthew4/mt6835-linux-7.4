@@ -772,3 +772,28 @@
 #endif
 	};
 };
+
+/*
+ * Flashlight: an OCP8135. GPIO148 (ENM) alone lights it at torch level. GPIO43
+ * (ENF) would add the high-current camera flash, so it is held low.
+ */
+&pio {
+	flash-strobe-hog {
+		gpio-hog;
+		gpios = <43 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "flash-strobe";
+	};
+};
+
+/ {
+	leds {
+		compatible = "gpio-leds";
+
+		torch {
+			label = "white:torch";
+			gpios = <&pio 148 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+};
