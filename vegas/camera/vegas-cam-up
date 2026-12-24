@@ -1,0 +1,47 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+# vegas-cam-up [rear|front|wide]: power a camera and stream it to /dev/video10
+set -e
+L=/usr/local/lib/vegas-cam
+# modules built for the running kernel, if kept in their own directory
+[ -d "$L/$(uname -r)" ] && L="$L/$(uname -r)"
+P=/sys/devices/platform/camera-power
+
+# one camera at a time: wait for the previous one to finish powering down
+exec 9>/run/vegas-cam.lock
+flock 9
+
+grep -q "^aw37004_regulator " /proc/modules || insmod $L/aw37004-regulator.ko
+grep -q "^vegas_cam_power " /proc/modules   || insmod $L/vegas-cam-power.ko
+grep -q "^vegas_seninf " /proc/modules      || insmod $L/vegas-seninf.ko
+modprobe videodev 2>/dev/null || true
+grep -q "^v4l2loopback " /proc/modules      || insmod $L/v4l2loopback.ko video_nr=10 card_label="Phone camera" exclusive_caps=1
+
+case "${1:-rear}" in
+front|1) n=1 name=front tool=s5kkds.py fmt=grbg  setup="0 4 0 0x2b 3280 2460 2 2 10 586000000" ;;
+wide|2)  n=2 name=wide  tool=ov08d.py  fmt=rggb  setup="1 2 0 0x2b 3264 2448 2 2 10 288000000" ;;
+*)       n=0 name=rear  tool=ov50d.py  fmt=ov50d setup="2 4 0 0x2b 4096 3072 2 2 10 760800000" ;;
+esac
+
+# Leaving the camera powered would keep the phone out of deep sleep.
+off() {
+    trap - EXIT
+    /usr/local/bin/$tool stop 2>/dev/null
+    for i in 0 1 2; do echo 0 > $P/cam${i}_power; done
+    echo 0 > $P/camsys_on
+    rm -f /run/vegas-cam-active
+} 
+trap 'set +e; off' EXIT
+trap 'exit 1' TERM INT HUP
+
+echo 1 > $P/camsys_on
+for i in 0 1 2; do [ $i = $n ] || echo 0 > $P/cam${i}_power; done
+echo 1 > $P/cam${n}_power
+sleep 0.1
+/usr/local/bin/$tool init
+/usr/local/bin/$tool stop
+echo "setup $setup" > /sys/kernel/debug/vegas-seninf/cmd || true
+/usr/local/bin/$tool start
+echo $name > /run/vegas-cam-active
+/usr/local/bin/vegas-cam-stream /dev/video10 $fmt 9>&- || true
