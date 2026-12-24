@@ -2,7 +2,8 @@
 
 Work in progress. This branch adds the phone to Haipeng Lin's MT6835 port and gets deep sleep (s2idle) working: the SoC
 stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and USB. Asleep it draws about 19 mA.
-Arch Linux boots from a microSD card, with Wi-Fi, Bluetooth and sound.
+Arch Linux boots from a microSD card, with a Wayland desktop on the Mali GPU (Panfrost), Wi-Fi, Bluetooth, sound,
+the side buttons and battery reporting.
 
 ## Credits
 
@@ -14,6 +15,7 @@ work:
 - Display scan-out through this phone's hypervisor, and its restore after sleep.
 - Deep sleep: the SPM driver (`mt6835-lpm.c`) and the IOMMU, SMI, power domain, USB and microSD fixes.
 - Sound: the I2S3 output, the speaker and earpiece amplifiers, microphones, headset jack and the ALSA UCM profile.
+- The GPU, the volume-up key, compressed swap, and starting Arch from the card.
 - Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
 
@@ -24,6 +26,15 @@ Built on:
   [`xt2575-mainline`](https://github.com/jimmielin/linux/tree/xt2575-mainline), for the Motorola moto pad 2026.
   Those commits are kept unchanged under their author's name; ours start after `c8b79ba0405`. The board file follows
   `mt6835-lenovo-sycamore.dts`, and the panel driver follows `panel-himax-hx83102.c` with the DSC handoff from that tree.
+- The GPU supply and the volume-up keypad setup follow Lenovo sycamore's board file in Haipeng Lin's tree.
+- The fuel gauge in `battery/` is **MediaTek Inc.**'s driver (copyright notices kept in each file; `mt6377-gauge.c`
+  names wy.chuang as module author) with **Motorola**'s changes, from the vendor's GPL kernel.
+- The I2S output follows MediaTek's `mt8192-dai-i2s.c`. The sound profile started from Haipeng Lin's and follows the
+  MediaTek MT8192 profile of the [ALSA project](https://github.com/alsa-project/alsa-ucm-conf).
+- Wi-Fi and Bluetooth use MediaTek's GPL connectivity drivers as ported to 7.4 by Haipeng Lin (not copied here).
+- The panel's start-up commands and timings, and parts of the touch controller's loading sequence, were worked out
+  from the drivers in the phone's stock software, so that Linux can drive the same hardware. No code or firmware from
+  those binaries is included.
 - The sleep firmware calls and their arguments come from the vendor's GPL `mtk-lpm` modules and the stock device tree.
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
 - Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
@@ -31,7 +42,14 @@ Built on:
 
 ## License
 
-GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's SPDX line is authoritative.
+Each file's SPDX line is authoritative.
+
+| Part | License |
+|---|---|
+| Kernel and drivers, `vegas/battery/`, `vegas/wifi/`, `build.sh`, `init.vegas` | GPL-2.0 (see [`COPYING`](../COPYING)) |
+| Board device trees | as their SPDX lines say (GPL-2.0 or MIT / BSD-2-Clause) |
+| `vegas/ucm2/` | BSD-3-Clause ([`ucm2/LICENSE`](ucm2/LICENSE)) |
+| `vegas/charge-guard/`, the two battery and charge `.service` files | MIT ([`charge-guard/LICENSE`](charge-guard/LICENSE)) |
 
 **No proprietary files are included.** The touch controller needs a firmware file from your own phone's stock
 `vendor` partition (`focaltech_ts_fw_txd_ft8725.bin`). Everything except touch is expected to work without it.
@@ -51,9 +69,10 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Bluetooth | the adapter comes up; pairing a device is not tested |
 | Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
-| Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged) |
+| Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged, before the GPU was enabled; not measured since) |
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
 | Volume and power keys | work |
+| Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Modem, cameras | not working yet |
 
