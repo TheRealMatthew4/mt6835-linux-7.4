@@ -787,13 +787,21 @@
 };
 
 / {
+	/* Software PWM: the pin's hardware PWM has no mainline driver for this chip. */
+	torch_pwm: torch-pwm {
+		compatible = "pwm-gpio";
+		gpios = <&pio 148 GPIO_ACTIVE_HIGH>;
+		#pwm-cells = <3>;
+	};
+
 	leds {
-		compatible = "gpio-leds";
+		compatible = "pwm-leds";
 
 		torch {
 			label = "white:torch";
-			gpios = <&pio 148 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
+			/* 100 Hz: each pulse needs a few ms before the LED lights */
+			pwms = <&torch_pwm 0 10000000 0>;
+			max-brightness = <100>;
 		};
 	};
 };
