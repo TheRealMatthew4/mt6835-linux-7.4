@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Charging policy for the vegas phone on mainline (SC89890H, bq25890 driver).
+
+1. Input current: the chip's own D+/D- detection only sees "unknown adapter" on this board
+   (stock Android detects through the USB PHY), so it stays at 500 mA even on a wall charger.
+   SDP (a computer) keeps 500 mA, CDP 1.5 A; DCP / unknown / non-standard get 3 A and the chip's
+   input current optimizer (ICO) plus VINDPM back off if the adapter cannot supply it.
+2. Battery temperature (stock JEITA from the vendor charger node):
+      < 0 C        no charging
+      0..10 C      CV 4.24 V, 1 A
+      10..45 C     CV 4.34 V, full current
+      45..50 C     CV 4.24 V, 1 A
+      >= 50 C      no charging until below 47 C
+   "No charging" sets the charge current to 0: the adapter still powers the phone.
+"""
+import os, time
+
+C = "/sys/class/power_supply/bq25890-charger-0/"
+B = "/sys/class/power_supply/battery/"
+# the i2c bus number differs between kernels (2 on 6.19, 10 on 7.4)
+REGS = next(iter(__import__("glob").glob("/sys/kernel/debug/regmap/*-006a/registers")), "")
+FULL_I = None            # chip maximum from the device tree, read at start
+CV_NORMAL, CV_LOW = 4_336_000, 4_240_000      # 16 mV steps: 4.336 is the step at or under stock 4.34
+SLOW_I = 1_024_000
+INPUT = {1: 500_000, 2: 1_500_000, 3: 3_000_000, 5: 3_000_000, 6: 3_000_000}
+
+
+def rd(p, default=None):
+    try:
+        with open(p) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def wr(p, v):
+    try:
+        if rd(p) != str(v):
+            with open(p, "w") as f:
+                f.write(str(v))
+    except OSError as e:
+        print(f"write {p}={v}: {e}", flush=True)
+
+
+def vbus_stat():
+    """REG0B bits 7:5 (0 none, 1 SDP, 2 CDP, 3 DCP, 4 HVDCP, 5 unknown, 6 non-standard, 7 OTG)."""
+    for line in (rd(REGS, "") or "").splitlines():
+        if line.startswith("0b:"):
+            return int(line.split()[1], 16) >> 5
+    return None
+
+
+def main():
+    global FULL_I
+    if not os.path.exists(REGS):
+        os.system("mount -t debugfs none /sys/kernel/debug 2>/dev/null")
+    FULL_I = int(rd(C + "constant_charge_current_max", "2000000"))
+    zone, last = "normal", None
+    while True:
+        try:
+            t = int(rd(B + "temp", "250")) / 10          # tenths of a degree C
+        except ValueError:
+            t = 25.0
+        # temperature zone with the stock hysteresis (vendor temp_tN_thres_minus/plus_x_degree)
+        if t >= 50 or (zone == "stop-hot" and t > 47):
+            zone = "stop-hot"
+        elif t < 0:
+            zone = "stop-cold"
+        elif t >= 45 or (zone in ("warm", "stop-hot") and t > 39):     # stock: 45 C, back below 39 C
+            zone = "warm"
+        elif t < 10 or (zone in ("cool", "stop-cold") and t < 16):          # stock: 10 C, back above 16 C
+            zone = "cool"
+        else:
+            zone = "normal"
+        cv, ichg = {"normal": (CV_NORMAL, FULL_I), "warm": (CV_LOW, SLOW_I), "cool": (CV_LOW, SLOW_I),
+                    "stop-hot": (CV_LOW, 0), "stop-cold": (CV_LOW, 0)}[zone]
+        wr(C + "constant_charge_voltage", cv)
+        wr(C + "constant_charge_current", ichg)
+        vs = vbus_stat()
+        if vs in INPUT:
+            wr(C + "input_current_limit", INPUT[vs])
+        state = (zone, vs)
+        if state != last:
+            print(f"battery {t:.1f} C: {zone} (CV {cv/1e6:.3f} V, charge {ichg/1e3:.0f} mA); "
+                  f"source {vs} -> input {INPUT.get(vs, 0)/1e3:.0f} mA", flush=True)
+            last = state
+        time.sleep(4)
+
+
+if __name__ == "__main__":
+    main()

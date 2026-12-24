@@ -14,6 +14,7 @@ work:
 - Display scan-out through this phone's hypervisor, and its restore after sleep.
 - Deep sleep: the SPM driver (`mt6835-lpm.c`) and the IOMMU, SMI, power domain, USB and microSD fixes.
 - Sound: the I2S3 output, the speaker and earpiece amplifiers, microphones, headset jack and the ALSA UCM profile.
+- Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
 
 Built on:
@@ -51,13 +52,35 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged) |
-| Modem, cameras, battery charging control | not working yet |
+| Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
+| Modem, cameras | not working yet |
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
 is not known.
 
 The image built here boots to a small test shell. Debug messages are still in the drivers.
+
+## Battery and charging
+
+The charger (a Southchip SC89890H) is handled by the in-kernel `bq25890` driver. The percentage comes from MediaTek's
+vendor fuel gauge (GPL-2.0, with Motorola's changes), built out of tree from `vegas/battery/`, after the kernel:
+
+    make -C <this tree> O=<build dir> ARCH=arm64 LLVM=1 M=$PWD/vegas/battery modules
+
+On the phone, put `mt6377-battery.ko` in `/usr/local/lib/vegas-battery/$(uname -r)/` and install
+`vegas-battery-gauge.service`. Install `charge-guard/vegas-charge-guard` in `/usr/local/sbin/` with its service: it
+raises the input current for wall chargers and applies the stock battery temperature limits.
+
+Checked: 99 % on a full battery, unplugging is detected, deep sleep still works. Not tested: a wall charger, the
+percentage over a long discharge, sleep drain with these loaded. The first estimate after a boot uses the battery
+voltage only. If the readings are nonsense, `upower` may decide the battery is empty and suspend the phone.
+
+## Sound under PipeWire
+
+The PCMs do not open until a route is on, so sound servers saw no speaker. The UCM profile in `vegas/ucm2/` now sets
+the routes itself. Do not start PipeWire or WirePlumber a second time from a session script: two WirePlumbers fight
+over the card and use two CPU cores.
 
 ## What sleep needed
 
