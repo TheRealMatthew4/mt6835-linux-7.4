@@ -36,6 +36,8 @@ Built on:
   both published by Motorola in [motorola-kernel-modules](https://github.com/MotorolaMobilityLLC/motorola-kernel-modules).
 - The panel's start-up commands, timing and compression settings are **not in this repository**. No published source
   for this panel was found, so `extract-panel.py` reads them from your own phone's stock module (see Building).
+- The hypervisor calls that map the display's buffers (`0xbb00ffa4`/`a5`/`a7`) are the ones in MediaTek's GPL
+  `mtk_iommu.c`, published by Motorola in [kernel-mtk](https://github.com/MotorolaMobilityLLC/kernel-mtk).
 - The sleep firmware calls and their arguments come from the vendor's GPL `mtk-lpm` modules and the stock device tree.
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
 - Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
