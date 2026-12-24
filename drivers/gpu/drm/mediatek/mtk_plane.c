@@ -14,6 +14,8 @@
 #include <drm/drm_gem_atomic_helper.h>
 #include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_print.h>
+#include <linux/ktime.h>
+#include <linux/math64.h>
 #include <linux/align.h>
 #include <linux/arm-smccc.h>
 #include <linux/of.h>
@@ -124,26 +126,38 @@ static void vegas_hypmmu_map(struct device *dev, dma_addr_t addr, size_t size)
 	struct arm_smccc_res res;
 	u64 start = addr & PAGE_MASK;
 	u64 end = PAGE_ALIGN(addr + size);
+	static u64 worst_ns;
+	u64 ns;
 	int i;
 
 	if (!of_machine_is_compatible("motorola,vegas"))
 		return;
-	for (i = 0; i < vegas_hyp_nr; i++)
-		if (start >= vegas_hyp_ranges[i].start && end <= vegas_hyp_ranges[i].end)
-			return;
 	if (!vegas_hyp_inited) {
 		arm_smccc_smc(0xbb00ffa4, 0, 0, 0, 0, 0, 0, 0, &res);
 		vegas_hyp_inited = true;
 	}
+	/*
+	 * Every time, not once per address: the sync copies what Linux maps at
+	 * this IOVA now, and a new buffer often gets a freed buffer's address.
+	 */
+	ns = ktime_get_ns();
 	arm_smccc_smc(0xbb00ffa5, start >> 12, end >> 12, 0, 0, 0, 0, 0, &res);
 	arm_smccc_smc(0xbb00ffa7, start, end, 0, 0, 0, 0, 0, &res);
+	ns = ktime_get_ns() - ns;
+	if (ns > worst_ns) {
+		worst_ns = ns;
+		dev_info(dev, "hyp-mmu sync 0x%llx..0x%llx took %llu us (longest so far)\n",
+			 start, end, div_u64(ns, 1000));
+	}
+	for (i = 0; i < vegas_hyp_nr; i++)
+		if (start >= vegas_hyp_ranges[i].start && end <= vegas_hyp_ranges[i].end)
+			return;
 	i = vegas_hyp_next;
 	vegas_hyp_ranges[i].start = start;
 	vegas_hyp_ranges[i].end = end;
 	vegas_hyp_next = (i + 1) % VEGAS_HYP_MAX_RANGES;
 	if (vegas_hyp_nr < VEGAS_HYP_MAX_RANGES)
 		vegas_hyp_nr++;
-	dev_info(dev, "hyp-mmu mapped 1:1 0x%llx..0x%llx\n", start, end);
 }
 
 /*
@@ -192,7 +206,6 @@ static void mtk_plane_update_new_state(struct drm_plane_state *new_state,
 	gem = fb->obj[0];
 	dma_obj = to_drm_gem_dma_obj(gem);
 	addr = dma_obj->dma_addr;
-	vegas_hypmmu_map(new_state->plane->dev->dev, addr, fb->pitches[0] * fb->height);
 	pitch = fb->pitches[0];
 	format = fb->format->format;
 	modifier = fb->modifier;
