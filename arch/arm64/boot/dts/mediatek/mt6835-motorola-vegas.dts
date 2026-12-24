@@ -28,6 +28,7 @@
 	compatible = "motorola,vegas", "mediatek,mt6835";
 
 	aliases {
+		i2c1 = &i2c1;
 		i2c2 = &i2c2;
 		i2c3 = &i2c3;
 		i2c4 = &i2c4;
@@ -406,6 +407,13 @@
 		pins-bus {
 			pinmux = <PINMUX_GPIO131__FUNC_SCL2>,
 				 <PINMUX_GPIO132__FUNC_SDA2>;
+			bias-pull-up;
+		};
+	};
+	i2c1_pins: i2c1-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO129__FUNC_SCL1>,
+				 <PINMUX_GPIO130__FUNC_SDA1>;
 			bias-pull-up;
 		};
 	};
@@ -878,6 +886,23 @@
 	};
 };
 
+/*
+ * Light/proximity, compass and pressure sensors. Stock Android drives this bus
+ * from the SCP; its firmware is not run here, so the pins are given to the AP.
+ */
+&i2c1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c1_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/* ambient light and proximity */
+	light-sensor@46 {
+		compatible = "sensortek,stk3335";
+		reg = <0x46>;
+	};
+};
+
 /* front camera */
 &i2c4 {
 	pinctrl-names = "default";
@@ -938,6 +963,16 @@
 	pinctrl-0 = <&i2c9_pins>;
 	clock-frequency = <400000>;
 	status = "okay";
+
+	/*
+	 * Also here: the MMC56xx compass at 0x30, left undeclared because
+	 * userspace reads it over i2c-dev.
+	 */
+
+	pressure@47 {
+		compatible = "bosch,bmp580";
+		reg = <0x47>;
+	};
 };
 
 /*
