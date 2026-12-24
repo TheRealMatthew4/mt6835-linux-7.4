@@ -53,6 +53,8 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged) |
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
+| Volume and power keys | work |
+| GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Modem, cameras | not working yet |
 
 **Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
