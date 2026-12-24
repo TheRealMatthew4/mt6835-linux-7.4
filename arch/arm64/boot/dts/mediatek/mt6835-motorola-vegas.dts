@@ -393,6 +393,26 @@
 &spmi {
 	status = "okay";
 
+	/* Buck PMIC, only vbuck3 (GPU) described, as on Lenovo sycamore. */
+	pmic@3 {
+		compatible = "mediatek,mt6319-regulator", "mediatek,mt6315-regulator";
+		reg = <0x3 SPMI_USID>;
+
+		regulators {
+			mt6319_vbuck3: vbuck3 {
+				regulator-name = "vgpu";
+				regulator-min-microvolt = <300000>;
+				regulator-max-microvolt = <1193750>;
+				regulator-enable-ramp-delay = <256>;
+				/* Falling slew; rising is 12.5 mV/us. */
+				regulator-ramp-delay = <10000>;
+				regulator-settling-time-us = <6>;
+				regulator-allowed-modes = <0 1 2>;
+				regulator-always-on;
+			};
+		};
+	};
+
 	pmic: pmic@4 {
 		compatible = "mediatek,mt6377";
 		reg = <0x4 SPMI_USID>;
@@ -717,4 +737,9 @@
 			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
 		};
 	};
+};
+
+&gpu {
+	mali-supply = <&mt6319_vbuck3>;
+	status = "okay";
 };
