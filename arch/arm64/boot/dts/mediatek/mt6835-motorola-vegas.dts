@@ -743,3 +743,32 @@
 	mali-supply = <&mt6319_vbuck3>;
 	status = "okay";
 };
+
+/* Vibration: Awinic LRA driver chip. The driver is out of tree (Motorola's GPL source). */
+&pio {
+	i2c11_pins: i2c11-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO23__FUNC_SCL11>,
+				 <PINMUX_GPIO24__FUNC_SDA11>;
+			bias-pull-down;
+		};
+	};
+};
+
+&i2c11 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c11_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	haptics@5a {
+		compatible = "awinic,haptic_nv";
+		reg = <0x5a>;
+		reset-gpio = <&pio 59 GPIO_ACTIVE_HIGH>;
+		irq-gpio = <&pio 11 GPIO_ACTIVE_HIGH>;
+		/* Motor tuning from your own phone: vegas/extract-haptics.py */
+#if __has_include("mt6835-motorola-vegas-haptics.dtsi")
+#include "mt6835-motorola-vegas-haptics.dtsi"
+#endif
+	};
+};

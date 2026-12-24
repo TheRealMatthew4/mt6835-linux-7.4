@@ -49,7 +49,7 @@ Each file's SPDX line is authoritative.
 
 | Part | License |
 |---|---|
-| Kernel and drivers, `vegas/battery/`, `vegas/wifi/`, `build.sh`, `init.vegas` | GPL-2.0 (see [`COPYING`](../COPYING)) |
+| Kernel and drivers, `vegas/battery/`, `vegas/haptics/`, `vegas/wifi/`, `build.sh`, `init.vegas` | GPL-2.0 (see [`COPYING`](../COPYING)) |
 | Board device trees | as their SPDX lines say (GPL-2.0 or MIT / BSD-2-Clause) |
 | `vegas/ucm2/` | BSD-3-Clause ([`ucm2/LICENSE`](ucm2/LICENSE)) |
 | `vegas/charge-guard/`, the two battery and charge `.service` files | MIT ([`charge-guard/LICENSE`](charge-guard/LICENSE)) |
@@ -99,6 +99,23 @@ raises the input current for wall chargers and applies the stock battery tempera
 Checked: 99 % on a full battery, unplugging is detected, deep sleep still works. Not tested: a wall charger, the
 percentage over a long discharge, sleep drain with these loaded. The first estimate after a boot uses the battery
 voltage only. If the readings are nonsense, `upower` may decide the battery is empty and suspend the phone.
+
+## Vibration
+
+`haptics/` is **AWINIC Technology**'s driver for the motor chip (an AW86224) as **Motorola** publishes it under the GPL in
+[motorola-kernel-modules](https://github.com/MotorolaMobilityLLC/motorola-kernel-modules) (`drivers/misc/awinic/aw862x`),
+changed here to build on 7.4. Build it after the kernel (`make ... modules` once, so the symbol list exists):
+
+    make -C <this tree> O=<build dir> ARCH=arm64 LLVM=1 M=$PWD/vegas/haptics modules
+
+On the phone, put `aw862x.ko` in `/usr/local/lib/vegas-haptics/$(uname -r)/`, install `vegas-haptics.service`, and copy
+your stock `vendor/firmware/aw862xx_haptic.bin` to `/usr/lib/firmware/aw8622x_haptic.bin`. The motor's tuning numbers
+come from your own phone too: with stock Android running,
+
+    adb shell su -c 'cat /sys/firmware/fdt' > stock.dtb
+    vegas/extract-haptics.py stock.dtb arch/arm64/boot/dts/mediatek/mt6835-motorola-vegas-haptics.dtsi
+
+then build. Control it through `/sys/class/leds/vibrator/` (`duration` in ms, then `activate`).
 
 ## Sound under PipeWire
 

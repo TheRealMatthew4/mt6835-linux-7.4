@@ -1,0 +1,13 @@
+[Unit]
+Description=Vibration motor driver
+ConditionPathExists=/proc/device-tree/soc/i2c@11281000/haptics@5a
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# 7.x only: the module is built for that kernel. The driver loads its waveforms 8 s after probing.
+ExecStart=/bin/sh -c 'm=/usr/local/lib/vegas-haptics/$(uname -r)/aw862x.ko; [ ! -e "$m" ] || /sbin/insmod "$m"'
+ExecStartPost=/bin/sh -c 'f="/sys/class/leds/vibrator/duration /sys/class/leds/vibrator/activate"; sleep 10; chgrp input $f; chmod 0664 $f'
+
+[Install]
+WantedBy=multi-user.target

@@ -36,8 +36,8 @@ if mount -t ext4 -o ro /dev/mmcblk0p1 $N && [ -e $N/usr/lib/systemd/systemd ] &&
 	cp /vegasbin/busybox /run/vegas74/busybox
 	# Hold back everything written for the older kernels
 	for f in $N/etc/systemd/system/vegas-*; do
-		# these work on 7.4: battery, charging limits, power button and auto sleep
-		case ${f##*/} in vegas-battery-gauge.service|vegas-charge-guard.service|vegas-screend.service|vegas-autosleep.service|vegas-zram.service) continue ;; esac
+		# these work on 7.4: battery, charging limits, vibration, power button and auto sleep
+		case ${f##*/} in vegas-battery-gauge.service|vegas-charge-guard.service|vegas-screend.service|vegas-autosleep.service|vegas-zram.service|vegas-haptics.service) continue ;; esac
 		ln -s /dev/null $U/${f##*/}
 	done
 	for u in tailscaled.service serial-getty@ttyGS0.service; do ln -s /dev/null $U/$u; done
