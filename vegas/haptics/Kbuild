@@ -1,0 +1,3 @@
+ccflags-y += -I$(src) -Wno-unused-variable -Wno-unused-function
+obj-m += aw862x.o
+aw862x-y := haptic_nv.o aw8622x.o aw86214.o aw8624.o
