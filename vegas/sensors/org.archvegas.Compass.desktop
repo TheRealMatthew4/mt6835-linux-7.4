@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Compass
+Comment=Tilt-compensated compass
+Exec=/usr/local/bin/vegas-compass
+Icon=compass
+Categories=Utility;

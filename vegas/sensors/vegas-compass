@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Compass: tilt-compensated heading from the magnetometer + accelerometer (read by vegas-compassd)."""
+import gi, json, math, os, time, itertools
+gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
+from gi.repository import Gtk, Adw, GLib
+
+SAMPLE = "/run/vegas-compass/sample.json"
+WANT = "/run/vegas-compass/want"
+CONF = os.path.expanduser("~/.config/vegas-compass.json")
+# magnetometer axis -> device axis mapping: list of (source index, sign) for x, y, z
+MAPS = [[(p[i], s[i]) for i in range(3)] for p in itertools.permutations(range(3)) for s in itertools.product((1, -1), repeat=3)]
+
+def load():
+    try: return json.load(open(CONF))
+    except Exception: return {"off": [0, 0, 0], "map": 0, "decl": 0.0}
+def save(c):
+    os.makedirs(os.path.dirname(CONF), exist_ok=True); json.dump(c, open(CONF, "w"))
+def norm(v):
+    n = math.sqrt(sum(x*x for x in v)) or 1.0; return [x/n for x in v]
+def cross(a, b): return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+def dot(a, b): return sum(x*y for x, y in zip(a, b))
+def remap(m, mi): return [MAPS[mi][i][1] * m[MAPS[mi][i][0]] for i in range(3)]
+
+def heading(m, a):
+    up = norm(a); east = norm(cross(m, up)); north = cross(up, east)
+    return (math.degrees(math.atan2(east[1], north[1])) + 360) % 360
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="org.archvegas.Compass")
+        self.conf = load(); self.cal = False; self.cal_s = []; self.hd = 0.0; self.shown = 0.0; self.status = ""
+    def do_activate(self):
+        win = Adw.ApplicationWindow(application=self); win.set_default_size(360, 640)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); box.set_margin_top(12); box.set_margin_bottom(12)
+        self.area = Gtk.DrawingArea(); self.area.set_vexpand(True); self.area.set_draw_func(self.draw)
+        self.lbl = Gtk.Label(label="--"); self.lbl.add_css_class("title-1")
+        self.sub = Gtk.Label(label=""); self.sub.add_css_class("dim-label"); self.sub.set_wrap(True)
+        self.btn = Gtk.Button(label="Calibrate"); self.btn.set_halign(Gtk.Align.CENTER); self.btn.connect("clicked", self.toggle_cal)
+        for w in (self.area, self.lbl, self.sub, self.btn): box.append(w)
+        win.set_content(box); win.present()
+        GLib.timeout_add(60, self.tick)
+        if self.conf["off"] == [0, 0, 0]:
+            self.sub.set_text("Not calibrated yet: tap Calibrate and turn the phone slowly in every direction (a figure 8).")
+    def touch_want(self):
+        try:
+            os.makedirs("/run/vegas-compass", exist_ok=True)
+        except OSError: pass
+        try: open(WANT, "a").close(); os.utime(WANT)
+        except OSError: pass
+    def toggle_cal(self, *_):
+        if not self.cal:
+            self.cal = True; self.cal_s = []; self.btn.set_label("Done"); self.sub.set_text("Turn the phone slowly in every direction, then tap Done.")
+        else:
+            self.cal = False; self.btn.set_label("Calibrate"); self.finish_cal()
+    def finish_cal(self):
+        S = self.cal_s
+        if len(S) < 40:
+            self.sub.set_text("Not enough movement. Try again."); return
+        lo = [min(s[0][i] for s in S) for i in range(3)]; hi = [max(s[0][i] for s in S) for i in range(3)]
+        off = [(lo[i] + hi[i]) / 2 for i in range(3)]
+        best, bi = 9, 0
+        for mi in range(len(MAPS)):
+            cs = []
+            for m, a in S:
+                mm = remap([m[i]-off[i] for i in range(3)], mi); cs.append(dot(norm(mm), norm(a)))
+            mean = sum(cs)/len(cs); sd = math.sqrt(sum((c-mean)**2 for c in cs)/len(cs))
+            if sd < best: best, bi = sd, mi
+        self.conf.update({"off": off, "map": bi}); save(self.conf)
+        self.sub.set_text("Calibrated. Spread of readings: %.3f (lower is better)." % best)
+    def tick(self):
+        self.touch_want()
+        try:
+            d = json.load(open(SAMPLE))
+            if time.time() - d["t"] < 1.5:
+                m, a = d["m"], d["a"]
+                if self.cal: self.cal_s.append((m, a))
+                mm = remap([m[i]-self.conf["off"][i] for i in range(3)], self.conf["map"])
+                h = heading(mm, a)
+                diff = (h - self.hd + 540) % 360 - 180; self.hd = (self.hd + diff * 0.25) % 360
+                self.lbl.set_text("%d°  %s" % (round(self.hd), ["N","NE","E","SE","S","SW","W","NW"][int(((self.hd+22.5)%360)//45)]))
+        except Exception: pass
+        self.area.queue_draw(); return True
+    def draw(self, area, cr, w, h):
+        cx, cy, r = w/2, h/2, min(w, h)/2 - 18
+        cr.set_source_rgb(0.1, 0.12, 0.16); cr.arc(cx, cy, r, 0, 2*math.pi); cr.fill()
+        cr.save(); cr.translate(cx, cy); cr.rotate(-math.radians(self.hd))
+        cr.set_line_width(2)
+        for deg in range(0, 360, 15):
+            a = math.radians(deg); l = 18 if deg % 90 == 0 else 9
+            cr.set_source_rgb(0.8, 0.85, 0.9); cr.move_to(math.sin(a)*(r-l), -math.cos(a)*(r-l)); cr.line_to(math.sin(a)*r, -math.cos(a)*r); cr.stroke()
+        cr.set_font_size(r*0.16)
+        for deg, t in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):
+            a = math.radians(deg); ext = cr.text_extents(t)
+            cr.set_source_rgb(0.95, 0.35, 0.3) if t == "N" else cr.set_source_rgb(0.9, 0.9, 0.9)
+            cr.move_to(math.sin(a)*(r*0.68) - ext.width/2, -math.cos(a)*(r*0.68) + ext.height/2); cr.show_text(t)
+        cr.restore()
+        cr.set_source_rgb(0.95, 0.65, 0.2); cr.move_to(cx, cy - r + 4); cr.line_to(cx - 10, cy - r + 26); cr.line_to(cx + 10, cy - r + 26); cr.fill()
+
+App().run(None)

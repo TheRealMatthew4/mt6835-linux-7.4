@@ -18,6 +18,8 @@ work:
 - The GPU, the volume-up key, compressed swap, and starting Arch from the card.
 - Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
+- Light, proximity, pressure and compass sensors without the sensor co-processor, auto-brightness and the Compass app.
+- NFC, the GPU's full speed and overclock points, performance modes, and switching between Linux and Android.
 
 Built on:
 
@@ -29,6 +31,9 @@ Built on:
 - The GPU supply and the volume-up keypad setup follow Lenovo sycamore's board file in Haipeng Lin's tree.
 - The fuel gauge in `battery/` is **MediaTek Inc.**'s driver (copyright notices kept in each file; `mt6377-gauge.c`
   names wy.chuang as module author) with **Motorola**'s changes, from the vendor's GPL kernel.
+- Internal storage is enabled with the settings of Haipeng Lin's Lenovo sycamore board file.
+- The sensors, NFC and GPU use the upstream kernel drivers (`stk3310`, `bmp280`, `nxp-nci`, `panfrost`), by their
+  authors, unchanged apart from the Panfrost changes in this branch.
 - The I2S output follows MediaTek's `mt8192-dai-i2s.c`. The sound profile started from Haipeng Lin's and follows the
   MediaTek MT8192 profile of the [ALSA project](https://github.com/alsa-project/alsa-ucm-conf).
 - Wi-Fi and Bluetooth use MediaTek's GPL connectivity drivers as ported to 7.4 by Haipeng Lin (not copied here).
@@ -53,6 +58,8 @@ Each file's SPDX line is authoritative.
 | Board device trees | as their SPDX lines say (GPL-2.0 or MIT / BSD-2-Clause) |
 | `vegas/ucm2/` | BSD-3-Clause ([`ucm2/LICENSE`](ucm2/LICENSE)) |
 | `vegas/charge-guard/`, the two battery and charge `.service` files | MIT ([`charge-guard/LICENSE`](charge-guard/LICENSE)) |
+| `vegas/sensors/`, `vegas/nfc/`, `vegas/android-switch/`, `vegas/perf/` except `vegas_cpuoc.c` | MIT (`LICENSE` in each) |
+| `vegas/perf/vegas_cpuoc.c` | GPL-2.0 |
 
 **No proprietary files are included.** The panel data and the touch firmware come from your own phone (see Building).
 
@@ -164,6 +171,38 @@ To see how deep a sleep went, compare the SPM debug flags at `0x1c001960` and `0
 
 If you see a white screen and a vblank timeout after resume on another MT6835 device, check item 1 first: read
 `0x1e800100` before and after sleep. Items 2, 3, 5 and 6 are limited to `motorola,vegas` and may not apply to yours.
+
+## Sensors
+
+Stock Android reads these through a co-processor (SCP). Its firmware is not used: the pins go to the main processor.
+
+| Chip | Where | How |
+|---|---|---|
+| STK3335 light and proximity | `i2c1`, 0x46 | `stk3310` driver |
+| BMP580 pressure | `i2c9`, 0x47 | `bmp280` driver |
+| MMC56xx compass | `i2c9`, 0x30 | read over `/dev/i2c` by `vegas-compassd` (needs `CONFIG_I2C_CHARDEV`) |
+
+[`sensors/`](sensors/) has auto-brightness, the Compass app and a readout tool. The light calibration comes from one
+comparison with Android. Proximity has not been tested with an object near, and the compass heading not checked.
+
+## NFC
+
+The controller (NXP SN220E) powers up and polls; reading a tag is not tested. [`nfc/vegas-nfc-test`](nfc/vegas-nfc-test)
+
+## GPU speed and performance modes
+
+The GPU runs up to the SoC's 1.1 GHz. 1.5 and 1.7 GHz are overclocks at 1.05 V, off unless asked for, at your own
+risk: only short stress tests on one phone. [`perf/`](perf/) has the mode switch. `vegas_cpuoc` re-programs the CPU
+clocks above MediaTek's limit, but CPU overclocking was only stable with extra voltage from a module that is not
+included, so the mode switch leaves the CPU alone without it.
+
+## Switching between Linux and Android
+
+[`android-switch/`](android-switch/): each side writes the other's boot image to `boot_a` and reboots. It overwrites
+`boot_a` only, but **keep a PC with `fastboot` at hand**. On Linux, internal storage stays off; `boot-android` loads
+`ufshcd-core`, `ufshcd-pltfrm` and `ufs-mediatek` from `/usr/local/lib/vegas/<release>/ufs/`. Keep them out of
+`/lib/modules`, so that nothing loads them by itself (that would change sleep drain). The generic scripts here are
+adapted from the ones tested on the phone and have not been run in this exact form.
 
 ## Building
 

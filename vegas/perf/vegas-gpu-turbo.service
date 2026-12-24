@@ -1,0 +1,9 @@
+[Unit]
+Description=Performance mode: start every boot in Normal (factory speeds)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo normal > /etc/vegas-gpu-turbo'
+
+[Install]
+WantedBy=multi-user.target

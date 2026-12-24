@@ -1,0 +1,261 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+"""Performance mode for the 7.4 kernel: GPU ceiling (Panfrost devfreq) and CPU cap.
+
+saver  = GPU 700 MHz ceiling + CPU capped (little 1.2 GHz, big 1.4 GHz)
+normal = factory: GPU 1100 MHz, CPU as the firmware runs it
+turbo  = GPU 1500 MHz (overclock, 1.05 V)
+ultra  = GPU 1700 MHz (overclock, 1.05 V)
+
+The GPU still idles at 390 MHz and the kernel throttles it when hot. Overclocking
+is at your own risk. The CPU is only overclocked if a voltage-offset module is
+installed at EEMOFF below; none is included here, because overclocking the CPU
+without the extra voltage crashed the phone. A guard service then watches heat
+and re-applies the clock."""
+import os, sys, time
+
+DEV = "/sys/class/devfreq/13000000.gpu/"
+CPUFREQ = "/sys/devices/system/cpu/cpufreq/"
+CPU_SAVER = {"policy0": 1_200_000, "policy6": 1_400_000}   # kHz: little, big
+STATE = "/etc/vegas-gpu-turbo"
+OC = "/sys/kernel/vegas_cpuoc/"
+#        big MHz, big rail uV
+#        big MHz, MCUPM big-cluster voltage offset (6.25 mV steps)
+# Highest clocks that passed stress tests on one phone with the offsets given.
+CPU_OC = {"turbo": (2700, 12), "ultra": (2900, 16)}
+CPU_STOCK = (2400, 0)
+BIG_TOP_UV = 800_000    # MCUPM's big-cluster voltage at 2.4 GHz, cold
+EEMOFF = "/usr/local/lib/vegas/eemoff.ko"
+if os.path.exists("/usr/local/lib/vegas/%s/eemoff.ko" % os.uname().release):   # built per kernel
+    EEMOFF = "/usr/local/lib/vegas/%s/eemoff.ko" % os.uname().release
+OFFSET = "/run/vegas-cpu-offset"
+STEP_UV = 6250
+LITTLE_TOP = 2000         # MHz: MCUPM's little top level (only read, never written)
+GUARD_C = 85_000          # above this: back to factory speed (mode -> normal)
+HOT_C = 82_000            # above this in ultra: turbo clock until below HOT_C - 5 C
+BOOST = "/run/vegas-cpu-boost"
+LOCK = "/run/vegas-perf.lock"
+CEIL = {"saver": 700_000_000, "normal": 1_100_000_000, "turbo": 1_500_000_000, "ultra": 1_700_000_000}
+
+def rd(p):
+    with open(p) as f:
+        return f.read().strip()
+
+def wr(p, v):
+    with open(p, "w") as f:
+        f.write(f"{v}\n")
+
+def run(*a):
+    import subprocess
+    return subprocess.run(a, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+def log(msg):
+    run("logger", "-t", "vegas-perf", msg)
+
+def oc_mhz(which):
+    return int(rd(OC + which + "_mhz").split()[0])
+
+def at_top():
+    """True once MCUPM has the CPUs at its top level (and so its top voltage)."""
+    return oc_mhz("bl") >= CPU_STOCK[0] - 10 and oc_mhz("ll") >= LITTLE_TOP - 10
+
+def bl_uv():
+    return int(rd(OC + "bl_uv").split()[0])
+
+def wait_top():
+    """Wait until MCUPM has finished its ramp to the top level: clocks at the top and
+    the big rail at its top voltage, unchanged across 0.5 s; then settle 1 s more.
+    Overclocking during the ramp (e.g. straight from Battery Saver) crashed the phone."""
+    import time
+    stable = 0
+    for _ in range(60):                       # up to 3 s
+        ok = at_top() and bl_uv() >= 780_000
+        stable = stable + 1 if ok else 0
+        if stable >= 10:
+            time.sleep(1.0)
+            return at_top()
+        time.sleep(0.05)
+    return False
+
+def cur_offset():
+    try:
+        return int(rd(OFFSET))
+    except (OSError, ValueError):
+        return 0
+
+def set_offset(steps):
+    """Ask MCUPM to add `steps` x 6.25 mV to every big-cluster voltage (det 1)."""
+    run("insmod", EEMOFF, "send=1", "cmd=11", "a0=1", f"a1={steps}")   # one-shot, always "fails"
+    wr(OFFSET, steps)
+
+def cpu_set(bl, off):
+    """Big cores only: raise the voltage offset before the clock, lower it after.
+    Only from MCUPM's top level: never raise a PLL that sits on a low-voltage level."""
+    if not wait_top():
+        log("CPU not at its top level: overclock not applied")
+        return False
+    if off >= cur_offset():
+        set_offset(off)
+        time.sleep(0.1)           # MCUPM applies it and the buck slews
+        if bl > CPU_STOCK[0] and bl_uv() < BIG_TOP_UV + off * STEP_UV - 30_000:
+            log(f"offset {off} not applied (big rail {bl_uv()} uV): overclock not applied")
+            set_offset(0)
+            return False
+        wr(OC + "bl_mhz", bl)
+    else:
+        wr(OC + "bl_mhz", bl)
+        time.sleep(0.05)
+        set_offset(off)
+    return True
+
+def governors(gov):
+    for pol in ("policy0", "policy6"):
+        p = CPUFREQ + pol + "/"
+        if os.path.exists(p + "scaling_governor"):
+            wr(p + "scaling_max_freq", rd(p + "cpuinfo_max_freq"))
+            wr(p + "scaling_governor", gov)
+
+def apply_cpu(m):
+    if m in CPU_OC and not os.path.exists(EEMOFF):
+        log("no voltage-offset module: CPU stays at factory speed")
+        return
+    if m in CPU_OC:
+        if not os.path.exists(OC) and run("modprobe", "vegas_cpuoc") != 0:
+            log("vegas_cpuoc module missing: CPU stays at factory speed")
+            return
+        boost(m)
+        run("systemctl", "start", "--no-block", "vegas-cpu-guard.service")
+        return
+    unboost()
+    for pol, cap in CPU_SAVER.items():
+        p = CPUFREQ + pol + "/"
+        if os.path.exists(p + "scaling_max_freq"):
+            cmax = int(rd(p + "cpuinfo_max_freq"))
+            wr(p + "scaling_max_freq", min(cap, cmax) if m == "saver" else cmax)
+
+def boosted():
+    try:
+        return rd(BOOST)
+    except OSError:
+        return ""
+
+def set_boost(level):
+    if level:
+        wr(BOOST, level)
+    elif os.path.exists(BOOST):
+        os.remove(BOOST)
+
+def boost(level):
+    """Pin MCUPM's top level, then overclock to CPU_OC[level]."""
+    governors("performance")
+    if cpu_set(*CPU_OC[level]):
+        set_boost(level)
+        return True
+    governors("schedutil")
+    return False
+
+def unboost():
+    """Back to the factory clock (from the top level) and schedutil."""
+    if os.path.exists(OC) and (boosted() or cur_offset() or oc_mhz("bl") > CPU_STOCK[0] + 10):
+        governors("performance")
+        cpu_set(*CPU_STOCK)
+    if cur_offset() and (not os.path.exists(OC) or oc_mhz("bl") <= CPU_STOCK[0] + 10):
+        set_offset(0)
+    set_boost("")
+    governors("schedutil")
+
+def max_temp():
+    t = 0
+    for z in os.listdir("/sys/class/thermal"):
+        if z.startswith("thermal_zone"):
+            try:
+                # 7.4: only the SoC sensors. Reading the fuel gauge zone crashed the phone once.
+                if os.uname().release.startswith("7.") and not rd(f"/sys/class/thermal/{z}/type").endswith("-thermal"):
+                    continue
+                t = max(t, int(rd(f"/sys/class/thermal/{z}/temp")))
+            except (OSError, ValueError):
+                pass
+    return t
+
+def guard():
+    """Runs while turbo/ultra is on: heat limits and clock re-apply (pinned overclock)."""
+    hot = False
+    while mode() in CPU_OC and os.path.exists(OC):
+        time.sleep(2)
+        with perf_lock():
+            m = mode()
+            if m not in CPU_OC:
+                break
+            t = max_temp()
+            if t > GUARD_C:
+                log(f"{t/1000:.0f} C in {m}: dropping to normal")
+                set_mode("normal", locked=True)
+                return
+            hot = t > HOT_C if not hot else t > HOT_C - 5_000
+            want = "turbo" if (m == "ultra" and hot) else m
+            cur = boosted()
+            if cur != want:
+                log(f"{t/1000:.0f} C: CPU {cur or 'stock'} -> {want} clock")
+                boost(want)
+            elif bl_uv() < BIG_TOP_UV + CPU_OC[cur][1] * STEP_UV - 40_000:
+                log(f"big rail {bl_uv()} uV: offset lost, back to stock and re-applying {cur}")
+                wr(OC + "bl_mhz", CPU_STOCK[0])
+                set_boost("")
+                boost(cur)
+            elif abs(oc_mhz("bl") - CPU_OC[cur][0]) > 20:
+                log(f"CPU clock was reset (big {oc_mhz('bl')} MHz): re-applying {cur}")
+                set_boost("")
+                boost(cur)
+
+class perf_lock:
+    """Serialises the guard and mode changes (both touch the PLLs)."""
+    def __enter__(self):
+        import fcntl
+        self.f = open(LOCK, "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+    def __exit__(self, *a):
+        self.f.close()
+
+def set_mode(m, locked=False):
+    if not locked:
+        with perf_lock():
+            return set_mode(m, locked=True)
+    tmp = STATE + ".tmp"
+    wr(tmp, m)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATE)
+    apply(m)
+
+def mode():
+    try:
+        m = rd(STATE)
+    except OSError:
+        return "normal"
+    return m if m in CEIL else "normal"
+
+def apply(m):
+    if not os.path.exists(DEV + "max_freq"):
+        raise SystemExit("no Panfrost devfreq (not the 6.19 kernel?)")
+    avail = sorted(int(x) for x in rd(DEV + "available_frequencies").split())
+    top = max(f for f in avail if f <= CEIL[m])
+    wr(DEV + "min_freq", avail[0])
+    wr(DEV + "max_freq", top)
+    apply_cpu(m)
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else "get"
+if cmd in CEIL:
+    set_mode(cmd)
+elif cmd == "guard":
+    guard()
+    sys.exit(0)
+elif cmd == "list":       # mode and ceiling in MHz, for Settings (no root needed)
+    for k, v in CEIL.items():
+        print(k, v // 1_000_000)
+    sys.exit(0)
+elif cmd == "apply":
+    with perf_lock():
+        apply(mode())
+elif cmd != "get":
+    raise SystemExit("usage: vegas-gpu-turbo-ctl saver|normal|turbo|ultra|apply|get|list|guard")
+print(mode())
