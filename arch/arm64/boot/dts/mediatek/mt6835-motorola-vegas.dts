@@ -787,21 +787,44 @@
 };
 
 / {
-	/* Software PWM: the pin's hardware PWM has no mainline driver for this chip. */
-	torch_pwm: torch-pwm {
-		compatible = "pwm-gpio";
-		gpios = <&pio 148 GPIO_ACTIVE_HIGH>;
-		#pwm-cells = <3>;
-	};
-
 	leds {
 		compatible = "pwm-leds";
 
 		torch {
 			label = "white:torch";
-			/* 100 Hz: each pulse needs a few ms before the LED lights */
-			pwms = <&torch_pwm 0 10000000 0>;
+			/*
+			 * 200 kHz: slower pulses make the light waver. To light below full the
+			 * pin must first be held high (100) for a few ms, then lowered.
+			 */
+			pwms = <&soc_pwm 1 5000>;
 			max-brightness = <100>;
+		};
+	};
+};
+
+/*
+ * The SoC's PWM block; channel 1 (pin function PWM_1, counting from 0) comes out on GPIO148. Its channel
+ * registers start at 0x80 (MediaTek's "version 2"), the layout pwm-mediatek knows
+ * from the MT7981.
+ */
+&{/soc} {
+	soc_pwm: pwm@11008000 {
+		compatible = "mediatek,mt7981-pwm";
+		reg = <0 0x11008000 0 0x1000>;
+		#pwm-cells = <2>;
+		clocks = <&pericfg_ao CLK_PERAO_PWM_HCLK>, <&pericfg_ao CLK_PERAO_PWM_BCLK>,
+			 <&pericfg_ao CLK_PERAO_PWM_FBCLK1>, <&pericfg_ao CLK_PERAO_PWM_FBCLK2>,
+			 <&pericfg_ao CLK_PERAO_PWM_FBCLK3>, <&pericfg_ao CLK_PERAO_PWM_FBCLK4>;
+		clock-names = "top", "main", "pwm1", "pwm2", "pwm3", "pwm4";
+		pinctrl-names = "default";
+		pinctrl-0 = <&torch_pins>;
+	};
+};
+
+&pio {
+	torch_pins: torch-pins {
+		pins-pwm {
+			pinmux = <PINMUX_GPIO148__FUNC_PWM_1>;
 		};
 	};
 };
