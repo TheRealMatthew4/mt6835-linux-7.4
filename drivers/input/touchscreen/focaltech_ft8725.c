@@ -2,6 +2,9 @@
 /*
  * FocalTech FT8725 zero-flash SPI touchscreen driver (Moto G Power 2026 / vegas)
  *
+ * The loading steps match FocalTech's GPL v2 driver, which Motorola publishes in
+ * motorola-kernel-modules (drivers/input/touchscreen/focaltech_0flash_mmi).
+ *
  * Copyright (c) 2026 TheRealMatthew4
  */
 
@@ -170,7 +173,7 @@ static int ft8725_upload_fw(struct ft8725_ts *ts, const struct firmware *fw)
 		return ret;
 
 	/*
-	 * Second block (parameter/config RAM), required by the stock driver:
+	 * Second block (parameter/config RAM), loaded by FocalTech's driver too:
 	 * header offset 0x108 holds its length in 16-bit words (big endian),
 	 * it follows the application image and is loaded at 0xD00000.
 	 * Without it the touch firmware never starts scanning.
