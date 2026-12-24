@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+[Unit]
+Description=Charging policy: input current for wall chargers, stock battery temperature limits
+
+[Service]
+ExecStart=/usr/local/sbin/vegas-charge-guard
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

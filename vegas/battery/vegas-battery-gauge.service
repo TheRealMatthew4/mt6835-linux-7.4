@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 TheRealMatthew4
+[Unit]
+Description=MT6377 battery gauge for mainline kernels (exact battery percentage)
+ConditionPathExists=/usr/local/lib/vegas-battery/%v
+DefaultDependencies=no
+After=systemd-modules-load.service
+Before=upower.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "d=/usr/local/lib/vegas-battery/$(uname -r); [ ! -e $d/mtk-spmi-pmic-adc.ko ] || [ -d /sys/module/mtk_spmi_pmic_adc ] || insmod $d/mtk-spmi-pmic-adc.ko; [ -d /sys/module/mt6377_battery ] || insmod $d/mt6377-battery.ko"
+
+[Install]
+WantedBy=multi-user.target
