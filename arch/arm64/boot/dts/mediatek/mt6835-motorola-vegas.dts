@@ -828,3 +828,41 @@
 		};
 	};
 };
+
+/*
+ * Accelerometer and gyroscope: an ST LSM6DSO on SPI2. Android gives these pins
+ * to the sensor coprocessor (function 1); nothing starts it here, so function 2
+ * hands them to the application processor's own controller.
+ */
+&pio {
+	spi2_pins: spi2-pins {
+		pins-clk {
+			pinmux = <PINMUX_GPIO64__FUNC_SPI2_CLK>;
+			bias-disable;
+		};
+		pins-cs {
+			pinmux = <PINMUX_GPIO65__FUNC_SPI2_CSB>;
+			bias-pull-up;
+		};
+		pins-mosi {
+			pinmux = <PINMUX_GPIO66__FUNC_SPI2_MO>;
+			bias-disable;
+		};
+		pins-miso {
+			pinmux = <PINMUX_GPIO67__FUNC_SPI2_MI>;
+			bias-pull-down;
+		};
+	};
+};
+
+&spi2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi2_pins>;
+	status = "okay";
+
+	imu@0 {
+		compatible = "st,lsm6dso";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+	};
+};
