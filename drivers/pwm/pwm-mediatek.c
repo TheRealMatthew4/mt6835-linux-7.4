@@ -14,6 +14,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pwm.h>
@@ -324,6 +325,33 @@ static int pwm_mediatek_read_waveform(struct pwm_chip *chip,
 	return ret;
 }
 
+static void pwm_mediatek_settle_low(struct pwm_mediatek_chip *pc,
+				    unsigned int hwpwm)
+{
+	u32 reg_width = PWMDWIDTH, reg_thres = PWMTHRES, clkdiv, width;
+	unsigned long rate = pc->clk_pwms[hwpwm].rate;
+	u64 ns;
+
+	if (pc->soc->pwm45_fixup && hwpwm > 2) {
+		reg_width = PWM45DWIDTH_FIXUP;
+		reg_thres = PWM45THRES_FIXUP;
+	}
+
+	pwm_mediatek_writel(pc, hwpwm, reg_thres, 0);
+
+	if (!rate)
+		rate = clk_get_rate(pc->clk_pwms[hwpwm].clk);
+	if (!rate)
+		return;
+
+	clkdiv = FIELD_GET(PWMCON_CLKDIV, pwm_mediatek_readl(pc, hwpwm, PWMCON));
+	width = FIELD_GET(PWMDWIDTH_PERIOD, pwm_mediatek_readl(pc, hwpwm, reg_width));
+
+	/* two periods, but never spin for more than 1 ms */
+	ns = div64_ul((u64)(width + 1) * 2 * NSEC_PER_SEC << clkdiv, rate);
+	udelay(min_t(u64, DIV_ROUND_UP_ULL(ns, NSEC_PER_USEC), 1000));
+}
+
 static int pwm_mediatek_write_waveform(struct pwm_chip *chip,
 				       struct pwm_device *pwm, const void *_wfhw)
 {
@@ -377,6 +405,14 @@ static int pwm_mediatek_write_waveform(struct pwm_chip *chip,
 		pwm_mediatek_writel(pc, pwm->hwpwm, reg_thres, wfhw->thres);
 	} else {
 		if (ctrl & BIT(pwm->hwpwm)) {
+			/*
+			 * Clearing the enable bit freezes the pin at whatever
+			 * level it has at that instant, so a channel stopped
+			 * while high stays high (seen on MT6835). Shrink the
+			 * pulse to its minimum and let a period go by first.
+			 */
+			pwm_mediatek_settle_low(pc, pwm->hwpwm);
+
 			ctrl &= ~BIT(pwm->hwpwm);
 			writel(ctrl, pc->regs);
 
