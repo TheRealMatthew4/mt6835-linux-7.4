@@ -694,3 +694,27 @@
 		#power-domain-cells = <0>;
 	};
 };
+
+/*
+ * Volume up shorts KPCOL0 to ground: key 0 of the SoC keypad, as on Lenovo
+ * sycamore (mt6835-lenovo-sycamore.dts). Volume down is a PMIC key.
+ */
+&keypad {
+	pinctrl-names = "default";
+	pinctrl-0 = <&keypad_pins>;
+	linux,keymap = <MATRIX_KEY(0, 0, KEY_VOLUMEUP)>;
+	keypad,num-rows = <1>;
+	keypad,num-columns = <1>;
+	debounce-delay-ms = <32>;
+	status = "okay";
+};
+
+&pio {
+	keypad_pins: keypad-pins {
+		pins-col {
+			pinmux = <PINMUX_GPIO31__FUNC_KPCOL0>;
+			input-enable;
+			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+		};
+	};
+};
