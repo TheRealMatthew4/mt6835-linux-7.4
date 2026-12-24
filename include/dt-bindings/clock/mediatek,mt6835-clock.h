@@ -375,4 +375,25 @@
 #define CLK_MDP_FIMG_IMG_DL_ASYNC0	18
 #define CLK_MDP_FIMG_IMG_DL_ASYNC1	19
 
+/* camsys_main, camsys_rawa, camsys_rawb */
+#define CLK_CAM_M_LARB13				0
+#define CLK_CAM_M_LARB14				1
+#define CLK_CAM_M_CAM					2
+#define CLK_CAM_M_CAMTG					3
+#define CLK_CAM_M_SENINF				4
+#define CLK_CAM_M_CAMSV1				5
+#define CLK_CAM_M_CAMSV2				6
+#define CLK_CAM_M_CAMSV3				7
+#define CLK_CAM_M_FAKE_ENG				8
+#define CLK_CAM_M_CAM2MM_GALS				9
+#define CLK_CAM_M_NR_CLK				10
+#define CLK_CAM_RA_LARBX				0
+#define CLK_CAM_RA_CAM					1
+#define CLK_CAM_RA_CAMTG				2
+#define CLK_CAM_RA_NR_CLK				3
+#define CLK_CAM_RB_LARBX				0
+#define CLK_CAM_RB_CAM					1
+#define CLK_CAM_RB_CAMTG				2
+#define CLK_CAM_RB_NR_CLK				3
+
 #endif /* _DT_BINDINGS_CLOCK_MEDIATEK_MT6835_H */

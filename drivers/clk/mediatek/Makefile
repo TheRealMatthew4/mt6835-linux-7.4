@@ -33,6 +33,7 @@ obj-$(CONFIG_COMMON_CLK_MT6835) += clk-mt6835-apmixedsys.o clk-mt6835-topckgen.o
 				   clk-mt6835-vlpckgen.o clk-mt6835-infra_ao.o \
 				   clk-mt6835-peri_ao.o clk-mt6835-imp_iic_wrap.o \
 				   clk-mt6835-ufscfg.o
+obj-$(CONFIG_COMMON_CLK_MT6835_CAM) += clk-mt6835-cam.o
 obj-$(CONFIG_COMMON_CLK_MT6835_MFGCFG) += clk-mt6835-mfgcfg.o
 obj-$(CONFIG_COMMON_CLK_MT6835_MDPSYS) += clk-mt6835-mdpsys.o
 obj-$(CONFIG_COMMON_CLK_MT6835_MMINFRA) += clk-mt6835-mminfra.o

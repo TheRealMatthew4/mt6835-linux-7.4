@@ -352,6 +352,14 @@ config COMMON_CLK_MT6835
 	  infracfg_ao and pericfg_ao clock gates, the I2C bus clock gates
 	  (imp_iic_wrap) and the UFS host resets (ufscfg).
 
+config COMMON_CLK_MT6835_CAM
+	tristate "Clock driver for MediaTek MT6835 camsys"
+	depends on COMMON_CLK_MT6835
+	default COMMON_CLK_MT6835
+	help
+	  This driver supports the MediaTek MT6835 camera subsystem clock
+	  gates.
+
 config COMMON_CLK_MT6835_MFGCFG
 	tristate "Clock driver for MediaTek MT6835 mfgcfg"
 	depends on COMMON_CLK_MT6835
