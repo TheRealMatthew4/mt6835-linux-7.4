@@ -1,8 +1,15 @@
 #!/vegasbin/busybox sh
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (c) 2026 TheRealMatthew4
-# Test init for the 7.4 port: show the kernel log on the panel, expose a
-# serial shell on the USB gadget, and print raw touch events on tty1.
+# Hand over to Arch Linux ARM on the first partition (ext4) of the microSD card.
+# If there is none, or /etc/vegas-no-mainline exists on it, stay as a serial shell.
+#
+# SECURITY: this is a development setup. It opens a root shell with no password
+# on the USB serial port, both here and inside Arch (vegas74-shell.service).
+# Remove those lines if anyone else can plug into the phone.
+#
+# The vegas-* services masked below belong to this phone's UI, which is not in
+# this repository yet.
 /vegasbin/busybox mkdir -p /proc /sys /dev /dev/pts /tmp /run
 /vegasbin/busybox --install -s /vegasbin
 export PATH=/vegasbin:/bin:/sbin:/usr/bin:/usr/sbin
@@ -18,26 +25,55 @@ say "=== VEGAS LINUX 7.4: $(uname -r) ==="
 sleep 2
 dmesg | tail -n 40 > /dev/tty0 2>/dev/null
 
-# USB ethernet from the built-in g_multi gadget
-for i in 1 2 3 4 5 6 7 8 9 10; do
-	[ -d /sys/class/net/usb0 ] && break
-	sleep 1
-done
-ip addr add 172.16.42.1/24 dev usb0 2>/dev/null && ip link set usb0 up 2>/dev/null
-telnetd -l /vegasbin/sh -b 172.16.42.1 2>/dev/null &
-
-# Serial shell on the gadget's ACM port
-( while true; do setsid -c sh </dev/ttyGS0 >/dev/ttyGS0 2>&1; sleep 1; done ) &
-
-# Show raw touch events on the panel
-for i in 1 2 3 4 5 6 7 8 9 10; do
-	for e in /dev/input/event*; do
-		n=$(cat /sys/class/input/$(basename $e)/device/name 2>/dev/null)
-		case "$n" in *ocal*|*FT8725*|*ft8725*|fts_ts) T=$e;; esac
+# Arch on the microSD card
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do [ -b /dev/mmcblk0p1 ] && break; sleep 0.5; done
+N=/newroot
+mkdir -p $N
+if mount -t ext4 -o ro /dev/mmcblk0p1 $N && [ -e $N/usr/lib/systemd/systemd ] && [ ! -e $N/etc/vegas-no-mainline ]; then
+	mount -t tmpfs -o nosuid,nodev,mode=755 tmpfs /run
+	U=/run/systemd/system.control
+	mkdir -p $U/multi-user.target.wants /run/vegas74
+	cp /vegasbin/busybox /run/vegas74/busybox
+	# Hold back everything written for the older kernels
+	for f in $N/etc/systemd/system/vegas-*; do
+		# these work on 7.4: battery, charging limits, power button and auto sleep
+		case ${f##*/} in vegas-battery-gauge.service|vegas-charge-guard.service|vegas-screend.service|vegas-autosleep.service|vegas-zram.service) continue ;; esac
+		ln -s /dev/null $U/${f##*/}
 	done
-	[ -n "$T" ] && break
-	sleep 1
-done
-say "touch device: ${T:-none found}"
-[ -n "$T" ] && ( hexdump -C "$T" > /dev/tty0 2>&1 & )
-while true; do sleep 3600; done
+	for u in tailscaled.service serial-getty@ttyGS0.service; do ln -s /dev/null $U/$u; done
+	# Serial shell inside Arch
+	cat > $U/vegas74-shell.service <<EOF
+[Unit]
+Description=Serial debug shell for the 7.4 port
+DefaultDependencies=no
+[Service]
+ExecStart=/run/vegas74/busybox sh -i
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyGS0
+Restart=always
+RestartSec=1
+[Install]
+WantedBy=multi-user.target
+EOF
+	ln -s ../vegas74-shell.service $U/multi-user.target.wants/
+	# Restart the phone if Arch never gets as far as the shell
+	cat > $U/vegas74-ok.service <<EOF
+[Unit]
+After=vegas74-shell.service
+[Service]
+Type=oneshot
+ExecStart=/run/vegas74/busybox touch /run/vegas74/ok
+EOF
+	ln -s ../vegas74-ok.service $U/multi-user.target.wants/
+	mkfifo /run/vegas74/wait
+	( exec 9>/proc/sysrq-trigger; cd /run; read -t 240 x <>vegas74/wait; [ -e vegas74/ok ] || echo b >&9 ) </dev/null >/dev/null 2>&1 &
+	say "=== switch_root into Arch on the microSD card ==="
+	umount /sys/fs/pstore
+	for m in dev proc sys run; do mount --move /$m $N/$m; done
+	exec /vegasbin/busybox switch_root $N /usr/lib/systemd/systemd
+fi
+say "=== Arch not entered; serial shell only ==="
+umount $N 2>/dev/null
+while true; do setsid -c sh </dev/ttyGS0 >/dev/ttyGS0 2>&1; sleep 1; done

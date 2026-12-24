@@ -46,7 +46,7 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 | Wake by RTC alarm and by power button, picture correct | works |
 | Sleep drain | **18.9 mA** (5 minutes unplugged, one unbroken sleep, by the PMIC's charge counter). It was 85 mA before items 5 to 8 below. About 250 mA awake with the screen on |
 | microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
-| Arch Linux from microSD | works, including deep sleep. This branch's `init.vegas` still boots to the test shell; the initramfs that switches to the card is not included |
+| Arch Linux from microSD | works, including deep sleep. `init.vegas` switches to the first partition of the card (read its security note) |
 | Wi-Fi | works, off during sleep. Needs extra modules, see below |
 | Bluetooth | the adapter comes up; pairing a device is not tested |
 | Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
@@ -61,7 +61,8 @@ GPL-2.0, like the rest of the kernel (see [`COPYING`](../COPYING)). Each file's 
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
 is not known.
 
-The image built here boots to a small test shell. Debug messages are still in the drivers.
+The image built here boots Arch from the microSD card, or stays at a serial shell if there is none. Debug messages are
+still in the drivers.
 
 ## Battery and charging
 
@@ -144,10 +145,13 @@ fastboot flash boot_a boot-vegas.img
 ```
 
 To go back, flash your stock `boot_a`. Never write `preloader`, `lk`, `logo`, `seccfg` or the identity partitions
-(`nvram`, `nvdata`, `persist`, `proinfo`). The test image does not use the phone's internal storage and
+(`nvram`, `nvdata`, `persist`, `proinfo`). The image does not use the phone's internal storage and
 switches its power off about 30 seconds after boot.
 
-It opens a **root shell with no password** on USB serial and on telnet over USB networking. It is for bring-up only.
+For Arch, put an [Arch Linux ARM](https://archlinuxarm.org/) aarch64 root filesystem on an ext4 first partition of a
+microSD card. If Arch does not get as far as its debug shell within 4 minutes, the phone restarts.
+
+It opens a **root shell with no password** on USB serial. It is for bring-up only.
 
 ## Testing sleep
 
