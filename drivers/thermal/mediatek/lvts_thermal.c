@@ -177,6 +177,22 @@ struct lvts_sensor {
 	int high_thresh;
 };
 
+/*
+ * What has to survive sleep where the boot firmware configured the controllers
+ * (use_fw_config): the block loses power and comes back blank. LVTS_MONINT, which
+ * arms the hardware over-temperature reboot, is restored separately and last.
+ */
+static const u16 lvts_fw_regs[] = {
+	0x004, 0x008,				/* MONCTL1-2 */
+	0x014, 0x018, 0x01c, 0x020,		/* MONIDET0-3 */
+	0x024, 0x028, 0x030, 0x034,		/* thresholds */
+	0x038, 0x03c, 0x040, 0x048,		/* MSRCTL0-1, TSSEL, CALSCALE */
+	0x054, 0x058, 0x05c, 0x060, 0x06c,	/* EDATA0-3, MSROFT */
+	0x0c0, 0x0c4, 0x0c8, 0x0cc,		/* PROTCTL, PROTTA-C */
+	0x0f0,					/* SPARE0 */
+};
+#define LVTS_NUM_FW_REGS	24
+
 struct lvts_ctrl {
 	struct lvts_sensor sensors[LVTS_SENSOR_MAX];
 	const struct lvts_data *lvts_data;
@@ -186,6 +202,8 @@ struct lvts_ctrl {
 	void __iomem *base;
 	int low_thresh;
 	int high_thresh;
+	u32 fw_saved[LVTS_NUM_FW_REGS];	/* boot firmware setup, over sleep */
+	u32 fw_monint;
 };
 
 struct lvts_domain {
@@ -1626,6 +1644,50 @@ static const struct lvts_ctrl_data mt7988_lvts_ap_data_ctrl[] = {
 	}
 };
 
+/*
+ * Sensor start-up commands for a firmware-configured MT6835, as in MediaTek's
+ * soc_temp_lvts.c: reset and identify the sensors (device_identification_v1),
+ * enable them (device_enable_and_init_v4), leave RCK mode, low power single mode.
+ */
+static const u32 lvts_fw_resume_cmds[] = {
+	0xC103FFFF, 0xC502FF55,
+	0xC1030300, 0xC10307A6, 0xC1030500, 0xC1030420, 0xC1030A84,
+	0xC1030C7C, 0xC103098D, 0xC10308F4, 0xC10308FC, 0xC10308F4,
+	0xC1030D10, 0xC10306B8,
+};
+
+static void lvts_fw_save(struct lvts_ctrl *lvts_ctrl)
+{
+	int i;
+
+	BUILD_BUG_ON(ARRAY_SIZE(lvts_fw_regs) != LVTS_NUM_FW_REGS);
+
+	for (i = 0; i < ARRAY_SIZE(lvts_fw_regs); i++)
+		lvts_ctrl->fw_saved[i] = readl(lvts_ctrl->base + lvts_fw_regs[i]);
+	lvts_ctrl->fw_monint = readl(LVTS_MONINT(lvts_ctrl->base));
+}
+
+static void lvts_fw_restore(struct device *dev, struct lvts_ctrl *lvts_ctrl)
+{
+	u32 val;
+	int i;
+
+	writel(0, LVTS_MONINT(lvts_ctrl->base));
+
+	for (i = 0; i < ARRAY_SIZE(lvts_fw_resume_cmds); i++) {
+		writel(lvts_fw_resume_cmds[i], LVTS_CONFIG(lvts_ctrl->base));
+		udelay(5);
+		/* bit 24: the command is still on its way to the sensor */
+		if (readl_poll_timeout(LVTS_CONFIG(lvts_ctrl->base), val,
+				       !(val & BIT(24)), 2, 200))
+			dev_err(dev, "sensor command 0x%x timed out\n",
+				lvts_fw_resume_cmds[i]);
+	}
+
+	for (i = 0; i < ARRAY_SIZE(lvts_fw_regs); i++)
+		writel(lvts_ctrl->fw_saved[i], lvts_ctrl->base + lvts_fw_regs[i]);
+}
+
 static int lvts_suspend(struct device *dev)
 {
 	struct lvts_domain *lvts_td;
@@ -1634,6 +1696,8 @@ static int lvts_suspend(struct device *dev)
 	lvts_td = dev_get_drvdata(dev);
 
 	for (i = 0; i < lvts_td->num_lvts_ctrl; i++) {
+		if (lvts_td->lvts_ctrl[i].lvts_data->use_fw_config)
+			lvts_fw_save(&lvts_td->lvts_ctrl[i]);
 		lvts_ctrl_monitor_enable(dev, &lvts_td->lvts_ctrl[i], false);
 		usleep_range(100, 200);
 		lvts_ctrl_set_enable(&lvts_td->lvts_ctrl[i], false);
@@ -1658,7 +1722,21 @@ static int lvts_resume(struct device *dev)
 	for (i = 0; i < lvts_td->num_lvts_ctrl; i++) {
 		lvts_ctrl_set_enable(&lvts_td->lvts_ctrl[i], true);
 		usleep_range(100, 200);
+		if (lvts_td->lvts_ctrl[i].lvts_data->use_fw_config)
+			lvts_fw_restore(dev, &lvts_td->lvts_ctrl[i]);
 		lvts_ctrl_monitor_enable(dev, &lvts_td->lvts_ctrl[i], true);
+	}
+
+	/*
+	 * Arm the over-temperature reboot again only once every sensor has been
+	 * measured: an empty reading would count as extremely hot.
+	 */
+	if (lvts_td->num_lvts_ctrl &&
+	    lvts_td->lvts_ctrl[0].lvts_data->use_fw_config) {
+		msleep(200);
+		for (i = 0; i < lvts_td->num_lvts_ctrl; i++)
+			writel(lvts_td->lvts_ctrl[i].fw_monint,
+			       LVTS_MONINT(lvts_td->lvts_ctrl[i].base));
 	}
 
 	return 0;
