@@ -3504,6 +3504,7 @@ int battery_update_routine(void *arg)
 			goto in_sleep;
 		gm->fg_update_flag = 0;
 		fg_drv_update_hw_status(gm);
+		gauge_coulomb_poll(gm);
 in_sleep:
 		mutex_unlock(&gm->fg_update_lock);
 	}

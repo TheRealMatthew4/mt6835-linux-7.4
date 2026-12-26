@@ -48,6 +48,7 @@ work:
 - Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
 - Light, proximity, pressure and compass sensors without the sensor co-processor, auto-brightness and the Compass app.
+- The modem: MediaTek's CCCI driver built for 7.4, its device tree, clock and power setup.
 - NFC, the GPU's full speed and overclock points, performance modes, and switching between Linux and Android.
 
 Built on:
@@ -118,7 +119,7 @@ Each file's SPDX line is authoritative.
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
-| Modem | not working yet |
+| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)); the phone can hang going to sleep while cellular is on |
 
 **Known issue:** twice, the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge
 was being read, and the watchdog restarted the phone. The cause is not known.

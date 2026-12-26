@@ -15,6 +15,7 @@
 #include <linux/clk-provider.h>
 #include <linux/debugfs.h>
 #include <linux/init.h>
+#include <linux/moduleparam.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/irq.h>
@@ -66,6 +67,43 @@ static __always_inline unsigned long lpm_smc(u32 id, u32 act, unsigned long a, u
 	arm_smccc_smc(MTK_SIP_LPM, id, act, a, b, 0, 0, 0, &res);
 	return res.a0;
 }
+
+/*
+ * The modem's request masks as TF-A left them, and a switch for them. A running
+ * modem needs its 26 MHz, bus and DRAM requests honoured: write 1 to
+ * /sys/module/mt6835_lpm/parameters/modem_requests before starting it.
+ */
+static unsigned long lpm_md_boot[LPM_PWR_MD_LAST - LPM_PWR_MD_FIRST + 1];
+static bool lpm_md_requests;
+
+static void lpm_md_apply(bool honour)
+{
+	int i;
+
+	for (i = LPM_PWR_MD_FIRST; i <= LPM_PWR_MD_LAST; i++)
+		lpm_smc(LPM_IDLE_PWR_CTRL, LPM_ACT_SET, i,
+			honour ? lpm_md_boot[i - LPM_PWR_MD_FIRST] : 0);
+	lpm_md_requests = honour;
+}
+
+static int lpm_md_set(const char *val, const struct kernel_param *kp)
+{
+	bool on;
+	int ret = kstrtobool(val, &on);
+
+	if (ret)
+		return ret;
+	if (!lpm_enabled)
+		return -ENODEV;
+	lpm_md_apply(on);
+	return 0;
+}
+
+static const struct kernel_param_ops lpm_md_ops = {
+	.set = lpm_md_set,
+	.get = param_get_bool,
+};
+module_param_cb(modem_requests, &lpm_md_ops, &lpm_md_requests, 0644);
 
 void noinstr mt6835_lpm_s2idle_enter(void)
 {
@@ -159,8 +197,12 @@ static int __init lpm_enable(void)
 	 * Without a modem driver the modem is powered off, but its request lines
 	 * stay asserted and would keep 26 MHz, the bus and DRAM on.
 	 */
-	for (i = LPM_PWR_MD_FIRST; i <= LPM_PWR_MD_LAST; i++)
-		lpm_smc(LPM_IDLE_PWR_CTRL, LPM_ACT_SET, i, 0);
+	for (i = LPM_PWR_MD_FIRST; i <= LPM_PWR_MD_LAST; i++) {
+		lpm_md_boot[i - LPM_PWR_MD_FIRST] = lpm_smc(LPM_IDLE_PWR_CTRL, LPM_ACT_GET, i, 0);
+		pr_info("mt6835-lpm: modem request mask %d was %#lx\n", i,
+			lpm_md_boot[i - LPM_PWR_MD_FIRST]);
+	}
+	lpm_md_apply(false);
 	r = lpm_smc(LPM_SPM_IRQ, LPM_ACT_SET, irq_get_irq_data(irq)->hwirq, 0);
 	pr_info("mt6835-lpm: spm irq %lu -> %#lx\n", irq_get_irq_data(irq)->hwirq, r);
 	r = lpm_smc(LPM_ENABLE, LPM_ACT_SET, 0, 0);
