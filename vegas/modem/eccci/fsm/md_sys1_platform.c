@@ -17,6 +17,7 @@
 #ifdef USING_PM_RUNTIME
 #include <linux/pm_runtime.h>
 #include <linux/pm_domain.h>
+#include <linux/pm_wakeup.h>
 
 /* The MD power domain is attached by hand (power-domains has two entries so the core does not
  * power it on at probe); the vendor sequence powers it on only after the clock/srclken steps. */
@@ -1270,6 +1271,12 @@ static int md_cd_get_modem_hw_info(struct platform_device *dev_ptr,
 	} else {
 		/* lk left the modem power domain on: take the matching reference */
 		pm_runtime_get_sync(md_pd_dev);
+		/*
+		 * vegas: system sleep switches unused domains off, which cut the running modem's
+		 * power (and with it calls and texts). Mark it as a wake-up path so it stays on.
+		 */
+		pd_to_genpd(md_pd_dev->pm_domain)->flags |= GENPD_FLAG_ACTIVE_WAKEUP;
+		device_init_wakeup(md_pd_dev, true);
 	}
 	retval = 0;
 
