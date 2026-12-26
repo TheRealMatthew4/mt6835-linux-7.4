@@ -1,0 +1,21 @@
+# Change log (vegas)
+
+Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
+
+## 2026-12-26
+- The modem stays powered through system sleep, so an incoming call can wake the phone. Tested with short sleeps only.
+
+## 2026-12-25
+- Modem (CCCI) drivers and device tree; battery reading and SPMI fixes.
+
+## 2026-12-24
+- Light, proximity and pressure sensors; NFC controller.
+- Camera capture program and launcher.
+- Performance modes, internal storage and switching to Android.
+- GPU up to 1.1 GHz.
+- Temperature sensors work again after sleep; same heat limits as the 6.19 port.
+- Flashlight pin fix.
+
+## 2026-12-23
+- First publication: deep sleep, boot from microSD, Wi-Fi, Bluetooth, speakers, microphones, headset jack, battery and charger, GPU (Panfrost), buttons, vibration, flashlight, accelerometer and gyroscope, camera power and sensors.
+- Known then: one unexplained crash on resume.
