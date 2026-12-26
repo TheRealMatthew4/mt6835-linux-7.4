@@ -1169,6 +1169,7 @@ struct mtk_battery_sysfs_field_info {
 
 /* coulomb service */
 extern void gauge_coulomb_service_init(struct mtk_battery *gm);
+extern void gauge_coulomb_poll(struct mtk_battery *gm);
 extern void gauge_coulomb_consumer_init(struct gauge_consumer *coulomb,
 	struct device *dev, char *name);
 extern void gauge_coulomb_start(struct mtk_battery *gm,

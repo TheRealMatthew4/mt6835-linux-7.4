@@ -44,6 +44,55 @@
 		reg = <0 0x40000000 0 0x40000000>;
 	};
 
+		/* Modem (MD1) memory. lk loads md1img into these regions and fills the tag block. */
+		md_mem_35: md-mem@ed780000 {
+			compatible = "mediatek,md_mem_usage";
+			reg = <0x0 0xed780000 0x0 0x00880000>;
+			no-map;
+		};
+		md_mem_34: md-mem@d4000000 {
+			compatible = "mediatek,md_mem_usage";
+			reg = <0x0 0xd4000000 0x0 0x05b40000>;
+			no-map;
+		};
+		md_mem_33: md-mem@d3000000 {
+			compatible = "mediatek,md_mem_usage";
+			reg = <0x0 0xd3000000 0x0 0x00240000>;
+			no-map;
+		};
+		md_mem_30: md-mem@d0000000 {
+			compatible = "mediatek,md_mem_usage";
+			reg = <0x0 0xd0000000 0x0 0x02c50000>;
+			no-map;
+		};
+		ap_md_c_smem: ap-md-c-smem@8c000000 {
+			compatible = "mediatek,ap_md_c_smem";
+			reg = <0x0 0x8c000000 0x0 0x01360000>;
+			no-map;
+		};
+		ap_md_nc_smem: ap-md-nc-smem@8e000000 {
+			compatible = "mediatek,ap_md_nc_smem";
+			reg = <0x0 0x8e000000 0x0 0x00130000>;
+			no-map;
+		};
+		ccci_tag_mem: ccci-tag-mem@bfdf0000 {
+			compatible = "mediatek,ccci_tag_mem";
+			reg = <0x0 0xbfdf0000 0x0 0x00010000>;
+			no-map;
+		};
+		dpmaif_resv_cache_mem: ccci-dpmaif-cache-memory {
+			compatible = "mediatek,dpmaif-resv-cache-mem";
+			size = <0x0 0x190000>;
+			alignment = <0x0 0x1000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0xf0000000>;
+		};
+		dpmaif_resv_nocache_mem: ccci-dpmaif-nocache-memory {
+			compatible = "mediatek,dpmaif-resv-nocache-mem";
+			no-map;
+			size = <0x0 0x50000>;
+			alignment = <0x0 0x1000>;
+			alloc-ranges = <0x0 0x40000000 0x0 0xf0000000>;
+		};
 	reserved-memory {
 		#address-cells = <2>;
 		#size-cells = <2>;
@@ -1184,5 +1233,282 @@
 	opp-1700000000 {
 		opp-hz = /bits/ 64 <1700000000>;
 		opp-microvolt = <1050000>, <1050000>;
+	};
+};
+
+/*
+ * Modem (CCCI) nodes ported from the stock 5.15 DT.  `ccci,modem_info_v2` is copied
+ * at boot from lk's own DT (arch/arm64/kernel/setup.c) because lk writes the real
+ * location of its tag block there; the zeros below are only a placeholder.
+ */
+&{/soc} {
+	mddriver: mddriver {
+		compatible = "mediatek,mddriver";
+		clocks = <&infracfg_ao CLK_IFRAO_AES_TOP0>;
+		clock-names = "infra-aes-top0";
+		ccci,modem_info_v2 = <0 0 0 0 0 0 0 0 0 0 0 0>;
+		md_low_power_addr = <0x00 0x8e01fc00>;
+		md1_ccb_cap_gear = <0x0e>;
+		md1_ccb_gear_list = "1(2,20);2(2,10);3(0,0);4(2,30);11(2,2);12(2,62);13(2,94);14(2,14)";
+		mediatek,mdhif-type = <0x06>;
+		mediatek,md-id = <0x00>;
+		mediatek,ap-plat-info = <0x1ab3>;
+		mediatek,md-generation = <0x189b>;
+		mediatek,offset-epon-md1 = <0x64 0x06>;
+		mediatek,cldma-capability = <0x0e>;
+		mediatek,power-flow-config = <0x02>;
+		mediatek,srclken-o1 = <0x4000>;
+		reg = <0x0 0x0d180000 0x0 0x2000>;
+		interrupts = <GIC_SPI 543 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 228 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 229 IRQ_TYPE_LEVEL_HIGH 0>;
+		power-domains = <&spm MT6835_POWER_DOMAIN_MD>, <&spm MT6835_POWER_DOMAIN_MD>;
+		ccci-infracfg = <&infracfg_ao>;
+		ccci-topckgen = <&topckgen>;
+		ccci-spmsleep = <&scpsys>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		md-bus-addr@0 {
+			compatible = "mediatek,md-bus";
+			reg = <0x0 0x21a00200 0x0 0x4>;
+		};
+	};
+
+	mdcldmaout_ao@10015400 {
+		compatible = "mediatek,mdcldmaout_ao";
+		reg = <0x0 0x10015400 0x0 0x400>;
+	};
+	mdcldmamisc_ao@10015800 {
+		compatible = "mediatek,mdcldmamisc_ao";
+		reg = <0x0 0x10015800 0x0 0x400>;
+	};
+	ap_ccif0@10209000 {
+		compatible = "mediatek,ap_ccif0";
+		reg = <0x0 0x10209000 0x0 0x1000>;
+	};
+	md_ccif0@1020a000 {
+		compatible = "mediatek,md_ccif0";
+		reg = <0x0 0x1020a000 0x0 0x1000>;
+	};
+	ap_ccif1@1020b000 {
+		compatible = "mediatek,ap_ccif1";
+		reg = <0x0 0x1020b000 0x0 0x1000>;
+	};
+	md_ccif1@1020c000 {
+		compatible = "mediatek,md_ccif1";
+		reg = <0x0 0x1020c000 0x0 0x1000>;
+	};
+	mdcldmain@1021c000 {
+		compatible = "mediatek,mdcldmain";
+		reg = <0x0 0x1021c000 0x0 0x400>;
+	};
+	mdcldmaout@1021c400 {
+		compatible = "mediatek,mdcldmaout";
+		reg = <0x0 0x1021c400 0x0 0x400>;
+	};
+	mdcldmamisc@1021c800 {
+		compatible = "mediatek,mdcldmamisc";
+		reg = <0x0 0x1021c800 0x0 0x400>;
+	};
+	mdcldmamisc@1021cc00 {
+		compatible = "mediatek,mdcldmamisc";
+		reg = <0x0 0x1021cc00 0x0 0x400>;
+	};
+	ap_ccif2@1023c000 {
+		compatible = "mediatek,ap_ccif2";
+		reg = <0x0 0x1023c000 0x0 0x1000>;
+	};
+	md_ccif2@1023d000 {
+		compatible = "mediatek,md_ccif2";
+		reg = <0x0 0x1023d000 0x0 0x1000>;
+	};
+
+	dpmaif: dpmaif@10014000 {
+		compatible = "mediatek,dpmaif";
+		reg = <0x0 0x10014000 0x0 0x1000>,
+		      <0x0 0x1022d000 0x0 0x1000>,
+		      <0x0 0x1022c000 0x0 0x1000>,
+		      <0x0 0x1022e000 0x0 0x1000>;
+		interrupts = <GIC_SPI 238 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 259 IRQ_TYPE_LEVEL_HIGH 0>;
+		mediatek,dpmaif-ver = <0x03>;
+		mediatek,dpmaif-cap = <0x04>;
+		mediatek,plat-info = <0x1ab3>;
+		mediatek,skb-gfp-mask = <0x01>;
+		clocks = <&infracfg_ao CLK_IFRAO_DPMAIF_MAIN>,
+			 <&infracfg_ao CLK_IFRAO_CLDMA_BCLK>,
+			 <&infracfg_ao CLK_IFRAO_RG_MMW_DPMAIF26M_CK>;
+		clock-names = "infra-dpmaif-clk", "infra-dpmaif-blk-clk", "infra-dpmaif-rg-mmw-clk";
+		net-spd-ver = <0x06>;
+		hw-reset-ver = <0x01>;
+		dpmaif-infracfg = <&infracfg_ao>;
+	};
+
+	infracfg_ao_mem@10002000 {
+		compatible = "mediatek,infracfg_ao_mem";
+		reg = <0x0 0x10002000 0x0 0x1000>;
+	};
+
+	modem_pericfg: pericfg@10003000 {
+		compatible = "mediatek,pericfg", "syscon";
+		reg = <0x0 0x10003000 0x0 0x1000>;
+	};
+
+	ccifdriver: ccifdriver@10209000 {
+		compatible = "mediatek,ccci_ccif";
+		reg = <0x0 0x10209000 0x0 0x1000>, <0x0 0x1020a000 0x0 0x1000>;
+		mediatek,sram-size = <0x200>;
+		mediatek,ccif-hw-reset-ver = <0x01>;
+		mediatek,ccif-hw-reset-bit = <0x12>;
+		interrupts = <GIC_SPI 228 IRQ_TYPE_LEVEL_HIGH 0>,
+			     <GIC_SPI 229 IRQ_TYPE_LEVEL_HIGH 0>;
+		ccif-pericfg = <&modem_pericfg>;
+		clocks = <&infracfg_ao CLK_IFRAO_CCIF_AP>,
+			 <&infracfg_ao CLK_IFRAO_CCIF_MD>,
+			 <&infracfg_ao CLK_IFRAO_CCIF1_AP>,
+			 <&infracfg_ao CLK_IFRAO_CCIF1_MD>,
+			 <&infracfg_ao CLK_IFRAO_CCIF4_MD>,
+			 <&infracfg_ao CLK_IFRAO_CCIF5_MD>;
+		clock-names = "infra-ccif-ap", "infra-ccif-md", "infra-ccif1-ap", "infra-ccif1-md", "infra-ccif4-md", "infra-ccif5-md";
+	};
+
+	ccci_scp: ccci-scp {
+		compatible = "mediatek,ccci_md_scp";
+		reg = <0x0 0x1023c000 0x0 0x1000>, <0x0 0x1023d000 0x0 0x1000>;
+		clocks = <&infracfg_ao CLK_IFRAO_CCIF2_AP>, <&infracfg_ao CLK_IFRAO_CCIF2_MD>;
+		clock-names = "infra-ccif2-ap", "infra-ccif2-md";
+	};
+};
+
+/* The CCCI driver finds the infracfg block by its vendor compatible string. */
+&{/soc} {
+	infracfg: syscon@1020e000 {
+		compatible = "mediatek,infracfg", "syscon";
+		reg = <0x0 0x1020e000 0x0 0x1000>;
+	};
+};
+
+/* Vibration: Awinic LRA driver chip. The driver is out of tree (Motorola's GPL source). */
+&pio {
+	i2c11_pins: i2c11-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO23__FUNC_SCL11>,
+				 <PINMUX_GPIO24__FUNC_SDA11>;
+			bias-pull-down;
+		};
+	};
+};
+
+&i2c11 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c11_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	haptics@5a {
+		compatible = "awinic,haptic_nv";
+		reg = <0x5a>;
+		reset-gpio = <&pio 59 GPIO_ACTIVE_HIGH>;
+		irq-gpio = <&pio 11 GPIO_ACTIVE_HIGH>;
+		/* Motor tuning from your own phone: vegas/extract-haptics.py */
+#if __has_include("mt6835-motorola-vegas-haptics.dtsi")
+#include "mt6835-motorola-vegas-haptics.dtsi"
+#endif
+	};
+};
+
+/*
+ * Flashlight: an OCP8135. GPIO148 (ENM) alone lights it at torch level. GPIO43
+ * (ENF) would add the high-current camera flash, so it is held low.
+ */
+&pio {
+	flash-strobe-hog {
+		gpio-hog;
+		gpios = <43 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "flash-strobe";
+	};
+};
+
+/ {
+	leds {
+		compatible = "pwm-leds";
+
+		torch {
+			label = "white:torch";
+			/*
+			 * 200 kHz: slower pulses make the light waver. To light below full the
+			 * pin must first be held high (100) for a few ms, then lowered.
+			 */
+			pwms = <&soc_pwm 1 5000>;
+			max-brightness = <100>;
+		};
+	};
+};
+
+/*
+ * The SoC's PWM block; channel 1 (pin function PWM_1, counting from 0) comes out on GPIO148. Its channel
+ * registers start at 0x80 (MediaTek's "version 2"), the layout pwm-mediatek knows
+ * from the MT7981.
+ */
+&{/soc} {
+	soc_pwm: pwm@11008000 {
+		compatible = "mediatek,mt7981-pwm";
+		reg = <0 0x11008000 0 0x1000>;
+		#pwm-cells = <2>;
+		clocks = <&pericfg_ao CLK_PERAO_PWM_HCLK>, <&pericfg_ao CLK_PERAO_PWM_BCLK>,
+			 <&pericfg_ao CLK_PERAO_PWM_FBCLK1>, <&pericfg_ao CLK_PERAO_PWM_FBCLK2>,
+			 <&pericfg_ao CLK_PERAO_PWM_FBCLK3>, <&pericfg_ao CLK_PERAO_PWM_FBCLK4>;
+		clock-names = "top", "main", "pwm1", "pwm2", "pwm3", "pwm4";
+		pinctrl-names = "default";
+		pinctrl-0 = <&torch_pins>;
+	};
+};
+
+&pio {
+	torch_pins: torch-pins {
+		pins-pwm {
+			pinmux = <PINMUX_GPIO148__FUNC_PWM_1>;
+		};
+	};
+};
+
+/*
+ * Accelerometer and gyroscope: an ST LSM6DSO on SPI2. Android gives these pins
+ * to the sensor coprocessor (function 1); nothing starts it here, so function 2
+ * hands them to the application processor's own controller.
+ */
+&pio {
+	spi2_pins: spi2-pins {
+		pins-clk {
+			pinmux = <PINMUX_GPIO64__FUNC_SPI2_CLK>;
+			bias-disable;
+		};
+		pins-cs {
+			pinmux = <PINMUX_GPIO65__FUNC_SPI2_CSB>;
+			bias-pull-up;
+		};
+		pins-mosi {
+			pinmux = <PINMUX_GPIO66__FUNC_SPI2_MO>;
+			bias-disable;
+		};
+		pins-miso {
+			pinmux = <PINMUX_GPIO67__FUNC_SPI2_MI>;
+			bias-pull-down;
+		};
+	};
+};
+
+&spi2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi2_pins>;
+	status = "okay";
+
+	imu@0 {
+		compatible = "st,lsm6dso";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
 	};
 };

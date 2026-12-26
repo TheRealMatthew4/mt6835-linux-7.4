@@ -405,15 +405,26 @@ static int pmif_spmi_read_cmd(struct spmi_controller *ctrl, u8 opc, u8 sid,
 						GET_SWINF(data) == SWINF_WFVLDCLR ||
 						GET_SWINFERR(data),
 						PMIF_DELAY_US, PMIF_TIMEOUT_US / 2);
-		if (ret < 0)
-			continue;
-
-		if (GET_SWINFERR(data)) {
+		if (!ret && GET_SWINFERR(data))
 			ret = -EIO;
-			continue;
-		}
+		if (!ret)
+			break;
 
-		break;
+		dev_warn_ratelimited(&ctrl->dev,
+				     "read sid %u addr 0x%04x failed (%d), sta 0x%08x\n",
+				     sid, addr, ret, data);
+
+		/*
+		 * A new command must not be written while the interface still
+		 * holds the failed one: on MT6835 that aborts the bus. Release
+		 * it and wait for IDLE before retrying.
+		 */
+		if (pmif_is_fsm_vldclr(arb, pbus))
+			pmif_writel(arb, pbus, 1, inf_reg->ch_rdy);
+		if (readl_poll_timeout_atomic(pbus->base + arb->data->regs[inf_reg->ch_sta],
+					      data, GET_SWINF(data) == SWINF_IDLE,
+					      PMIF_DELAY_US, PMIF_TIMEOUT_US))
+			break;
 	} while (++retry < 3);
 
 	if (ret < 0) {

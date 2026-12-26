@@ -43,6 +43,17 @@ static void wake_up_gauge_coulomb(struct mtk_battery *gm)
 	bm_debug("%s end\n", __func__);
 }
 
+/* vegas: the mainline device tree gives the gauge no interrupts, so nothing ever
+ * said that the coulomb counter had crossed a threshold and the percentage stayed
+ * at its value from boot. Look from the once-a-minute update instead.
+ */
+void gauge_coulomb_poll(struct mtk_battery *gm)
+{
+	if (gm->gauge->irq_no[COULOMB_H_IRQ] <= 0 ||
+	    gm->gauge->irq_no[COULOMB_L_IRQ] <= 0)
+		wake_up_gauge_coulomb(gm);
+}
+
 void gauge_coulomb_consumer_init(struct gauge_consumer *coulomb,
 	struct device *dev, char *name)
 {
