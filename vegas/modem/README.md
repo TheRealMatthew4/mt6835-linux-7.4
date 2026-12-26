@@ -24,3 +24,10 @@ With a physical SIM this has given calls with sound, texts both ways and 5G data
 
 - One hard lockup going to sleep with cellular on. Not fixed.
 - Calls and texts do not wake a sleeping phone.
+
+## Sleep
+
+The modem's power domain is marked as a wake-up path, so system sleep leaves it powered and an incoming
+call can wake the phone. Also needed from userspace: switch the kernel's stuck-processor watchdog off
+around suspend (it can mistake a processor idling in s2idle for a stuck one and panic). See
+`src/sleep/vegas-sleep` in vegas-arch-linux. Tested with short sleeps only.
