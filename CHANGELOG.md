@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-26 (boot menu)
+- U-Boot boot menu for Linux and Android, based on Haipeng Lin's MT6835 work (`vegas/u-boot/`). Loading kernels from the microSD card does not work yet.
+
 ## 2026-12-26
 - The modem stays powered through system sleep, so an incoming call can wake the phone. Tested with short sleeps only.
 
