@@ -1512,3 +1512,12 @@
 		spi-max-frequency = <4000000>;
 	};
 };
+
+/ {
+	reserved-memory {
+		/* a kernel update waits here for U-Boot across a warm restart */
+		update@a0000000 {
+			reg = <0 0xa0000000 0 0x4000000>;
+		};
+	};
+};

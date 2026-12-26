@@ -19,7 +19,7 @@ A 2-second menu at every start. **Volume up/down** move, **power** selects.
 | LK fastboot | Motorola's fastboot, for flashing |
 | Restart | |
 
-**Not working: loading kernels from the microSD card.** A kernel change still means building a new image and flashing `boot_a`. Haipeng's version loads from internal storage; that is left out here so Android's storage is not touched.
+**Not working: loading kernels from the microSD card.** Installing a kernel permanently still means building a new image and flashing `boot_a` (to only try one, see below). Haipeng's version loads from internal storage; that is left out here so Android's storage is not touched.
 
 Tested on one XT2617V with an unlocked bootloader. Calls, sleep and the camera have not been retested when started this way.
 
@@ -32,7 +32,7 @@ git clone https://github.com/jimmielin/xt2575-mainline-linux haipeng     # teste
 git clone https://source.denx.de/u-boot/u-boot.git && cd u-boot
 git checkout -b vegas 901903cd
 git am ../haipeng/bootloader/u-boot-patches/*.patch
-git am /path/to/vegas/u-boot/0001-*.patch
+git am /path/to/vegas/u-boot/000*.patch
 export CROSS_COMPILE=aarch64-linux-gnu-
 make O=../build mt6835_defconfig && make O=../build -j$(nproc)
 ```
@@ -60,3 +60,15 @@ Anything that writes `boot_a` (an older "Boot Android" or "Boot Arch" switcher, 
 ## Licence
 
 U-Boot is GPL-2.0-or-later, as are the patches and script here.
+
+## Try a kernel over SSH
+
+With the menu installed and a kernel that reserves `update@a0000000` running on the phone:
+
+```bash
+UBOOT_BUILD=../build vegas/u-boot/push-kernel.sh path/to/arch/arm64/boot/Image root@phone
+```
+
+The phone copies the kernel into reserved RAM and restarts, and U-Boot starts it once. **It restarts the phone.** Nothing is written to storage, so any later restart goes back to the installed kernel. If the new kernel hangs or has no network, hold power until the phone restarts. Modules on the phone must match the new kernel. The phone needs `/dev/mem` (`CONFIG_DEVMEM`, without `CONFIG_STRICT_DEVMEM`) and Python 3; the PC needs `lz4` and Python 3.
+
+Tested on one XT2617V, over USB and Tailscale. `kexec` was tried first and hung the phone.

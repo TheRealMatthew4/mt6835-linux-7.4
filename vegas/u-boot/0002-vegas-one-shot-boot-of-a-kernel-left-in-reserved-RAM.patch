@@ -1,0 +1,49 @@
+From 98e86d7800cd5ea4869bbb4f021d637cae062154 Mon Sep 17 00:00:00 2001
+From: TheRealMatthew4 <110223990+TheRealMatthew4@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 08:23:56 -0500
+Subject: [PATCH] vegas: one-shot boot of a kernel left in reserved RAM
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/mediatek/mt6835/mt6835.env | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+index 1a3f4e62a86..6d500f8d648 100644
+--- a/board/mediatek/mt6835/mt6835.env
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -130,6 +130,20 @@ bootmenu_5=Restart=reset
+ test_flag=0x4816fff0
+ test_magic=0x58544553
+ test_magic_fastboot=0x58544642
++/*
++ * One-shot kernel update: Linux leaves a FIT in the RAM it keeps reserved, sets
++ * the flag and restarts. The flag is cleared first, so any later start (including
++ * a forced one after a hang) boots the installed kernel again.
++ */
++test_magic_update=0x58545550
++update_addr=0xa0000000
++boot_update=
++	echo Booting the kernel left in RAM;
++	setenv installed_fit ${payload_fit_addr};
++	setenv payload_fit_addr ${update_addr};
++	setenv payload_conf linux;
++	run boot_payload;
++	setenv payload_fit_addr ${installed_fit};
+ test_cmd=
+ 	echo Test: USB console;
+ 	if run usb_console; then
+@@ -139,6 +153,10 @@ test_cmd=
+ 	fi
+ 
+ bootcmd=
++	if itest.l *${test_flag} == ${test_magic_update}; then
++		mw.l ${test_flag} 0;
++		run boot_update;
++	fi;
+ 	if itest.l *${test_flag} == ${test_magic}; then
+ 		mw.l ${test_flag} 0;
+ 		run test_cmd;
+-- 
+2.56.1
+

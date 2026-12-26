@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-26 (remote kernel)
+- A new kernel can be tried over SSH without writing to storage (`vegas/u-boot/push-kernel.sh`): 64 MB of RAM is reserved for it and U-Boot starts it once.
+
 ## 2026-12-26 (boot menu)
 - U-Boot boot menu for Linux and Android, based on Haipeng Lin's MT6835 work (`vegas/u-boot/`). Loading kernels from the microSD card does not work yet.
 
