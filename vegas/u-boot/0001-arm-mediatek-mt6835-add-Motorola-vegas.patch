@@ -1,0 +1,163 @@
+From 8ad8c42653da03b441569298cc9b8fddf3de4a79 Mon Sep 17 00:00:00 2001
+From: TheRealMatthew4 <110223990+TheRealMatthew4@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 04:15:45 -0500
+Subject: [PATCH] arm: mediatek: mt6835: add Motorola vegas (Moto G Power 2026)
+
+On top of Haipeng Lin's MT6835 second-stage series:
+- LK framebuffer geometry and the volume-up key for vegas
+- Motorola's LK tree spells the pericfg_ao compatible with an underscore
+- pinctrl: fall back to register blocks by index when their names differ
+- boot a payload appended to U-Boot in boot_a (vendor_boot stays Android's)
+- boot menu entry for Android, using LK's ramdisks and device tree
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-mediatek/mt6835/clk-stub.c      |  4 +++
+ arch/arm/mach-mediatek/mt6835/init.c          | 26 ++++++++++++++++++-
+ board/mediatek/mt6835/mt6835.env              | 17 ++++++------
+ drivers/pinctrl/mediatek/pinctrl-mtk-common.c |  4 +++
+ 4 files changed, 41 insertions(+), 10 deletions(-)
+
+diff --git a/arch/arm/mach-mediatek/mt6835/clk-stub.c b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+index 1914a43b761..67797be25f8 100644
+--- a/arch/arm/mach-mediatek/mt6835/clk-stub.c
++++ b/arch/arm/mach-mediatek/mt6835/clk-stub.c
+@@ -105,6 +105,10 @@ static const struct udevice_id mt6835_clk_stub_ids[] = {
+ 		.compatible = "mediatek,mt6835-pericfg-ao",
+ 		.data = (ulong)mt6835_perao_checks,
+ 	},
++	{	/* Motorola's LK tree spells it with an underscore */
++		.compatible = "mediatek,mt6835-pericfg_ao",
++		.data = (ulong)mt6835_perao_checks,
++	},
+ 	{ }
+ };
+ 
+diff --git a/arch/arm/mach-mediatek/mt6835/init.c b/arch/arm/mach-mediatek/mt6835/init.c
+index 1575b439529..ab127ac2879 100644
+--- a/arch/arm/mach-mediatek/mt6835/init.c
++++ b/arch/arm/mach-mediatek/mt6835/init.c
+@@ -55,6 +55,10 @@ struct mm_region *mem_map = mt6835_mem_map;
+ static struct mt6835_range mt6835_rsv[MT6835_MAX_RESERVED] __section(".data");
+ static int mt6835_nr_rsv __section(".data");
+ 
++/* where LK put us, before relocation: a payload may be appended to our image */
++static ulong mt6835_load_addr __section(".data");
++#define MT6835_APPENDED_PAYLOAD	SZ_4M	/* clear of the early stack and BSS */
++
+ int board_fdt_blob_setup(void **fdtp)
+ {
+ 	void *fdt = (void *)get_prev_bl_fdt_addr();
+@@ -62,6 +66,11 @@ int board_fdt_blob_setup(void **fdtp)
+ 	if (fdt_check_header(fdt))
+ 		return -ENXIO;
+ 	*fdtp = fdt;
++	{
++		extern char _start[];
++
++		mt6835_load_addr = (ulong)_start;
++	}
+ 
+ 	return 0;
+ }
+@@ -263,6 +272,8 @@ struct mt6835_lk_fb {
+ 
+ static const struct mt6835_lk_fb mt6835_lk_fbs[] = {
+ 	{ "lenovo,sycamore", 1600, 2560, 6400, 0, "a8r8g8b8" },
++	/* Motorola vegas (Moto G Power 2026); LK's tree names only the SoC */
++	{ "mediatek,MT6835", 1080, 2388, 4352, 0, "a8r8g8b8" },
+ };
+ 
+ /*
+@@ -343,6 +354,7 @@ struct mt6835_gpio_key {
+ 
+ static const struct mt6835_gpio_key mt6835_gpio_keys[] = {
+ 	{ "lenovo,sycamore", "Volume Up", 31, GPIO_ACTIVE_LOW, KEY_VOLUMEUP },
++	{ "mediatek,MT6835", "Volume Up", 31, GPIO_ACTIVE_LOW, KEY_VOLUMEUP },
+ };
+ 
+ /*
+@@ -488,8 +500,20 @@ int board_late_init(void)
+ 	env_set_hex("prevbl_initrd_end", end);
+ 
+ 	fit = (const void *)(uintptr_t)start;
+-	if (fdt_check_header(fit) || fdt_path_offset(fit, "/images") < 0)
++	if (fdt_check_header(fit) || fdt_path_offset(fit, "/images") < 0) {
++		/*
++		 * No payload in the ramdisk (vendor_boot is Android's here):
++		 * look behind our own image. Linux then gets LK's ramdisk
++		 * unchanged, as when LK boots it directly.
++		 */
++		fit = (const void *)(mt6835_load_addr + MT6835_APPENDED_PAYLOAD);
++		if (fdt_check_header(fit) || fdt_path_offset(fit, "/images") < 0)
++			return 0;
++		env_set_hex("payload_fit_addr", (ulong)fit);
++		env_set_hex("payload_initrd_addr", start);
++		env_set_hex("payload_initrd_size", end - start);
+ 		return 0;
++	}
+ 	fit_size = ALIGN(fdt_totalsize(fit), SZ_4K);
+ 	if (start + fit_size > end)
+ 		return 0;
+diff --git a/board/mediatek/mt6835/mt6835.env b/board/mediatek/mt6835/mt6835.env
+index 6f9164a41ad..1a3f4e62a86 100644
+--- a/board/mediatek/mt6835/mt6835.env
++++ b/board/mediatek/mt6835/mt6835.env
+@@ -29,9 +29,11 @@ boot_ufs=
+ 		fi;
+ 	done
+ 
++payload_conf=linux
++
+ boot_payload=
+ 	if test -n "${payload_fit_addr}"; then
+-		bootm ${payload_fit_addr} ${payload_initrd_addr}:${payload_initrd_size} ${fdtcontroladdr};
++		bootm ${payload_fit_addr}#${payload_conf} ${payload_initrd_addr}:${payload_initrd_size} ${fdtcontroladdr};
+ 	fi
+ 
+ /*
+@@ -109,13 +111,11 @@ fastboot_u=
+  * booting (a key, "fastboot continue") or the image does not boot.
+  */
+ bootmenu_0=Linux=run bootcmd
+-bootmenu_1=Linux, previous kernel=setenv pxe_label_override previous; run bootcmd
+-bootmenu_2=Linux, device tree from LK=setenv pxe_label_override xt2575-lkdt; run bootcmd
+-bootmenu_3=Linux from vendor_boot (payload)=run boot_payload
+-bootmenu_4=Fastboot (U-Boot)=run fastboot_u; bootmenu
+-bootmenu_5=USB console=run usb_console
+-bootmenu_6=LK fastboot=run fastboot_lk
+-bootmenu_7=Restart=reset
++bootmenu_1=Android=setenv payload_conf android; run boot_payload; setenv payload_conf linux
++bootmenu_2=Fastboot (U-Boot)=run fastboot_u; bootmenu
++bootmenu_3=USB console=run usb_console
++bootmenu_4=LK fastboot=run fastboot_lk
++bootmenu_5=Restart=reset
+ 
+ /*
+  * One-shot test hook for bring-up. Linux writes test_magic to test_flag
+@@ -148,7 +148,6 @@ bootcmd=
+ 		run fastboot_u;
+ 	fi;
+ 	if test -z "${test_stay}"; then
+-		run boot_ufs;
+ 		run boot_payload;
+ 		echo No bootable payload;
+ 		run fastboot_lk;
+diff --git a/drivers/pinctrl/mediatek/pinctrl-mtk-common.c b/drivers/pinctrl/mediatek/pinctrl-mtk-common.c
+index 0b8234e167f..96b849c3281 100644
+--- a/drivers/pinctrl/mediatek/pinctrl-mtk-common.c
++++ b/drivers/pinctrl/mediatek/pinctrl-mtk-common.c
+@@ -953,6 +953,10 @@ int mtk_pinctrl_common_probe(struct udevice *dev,
+ 		else
+ 			addr = dev_read_addr_index(dev, i);
+ 
++		/* vendor trees name the blocks differently but list them in the same order */
++		if (addr == FDT_ADDR_T_NONE)
++			addr = dev_read_addr_index(dev, i);
++
+ 		if (addr == FDT_ADDR_T_NONE)
+ 			return -EINVAL;
+ 		priv->base[i] = (void __iomem *)addr;
+-- 
+2.56.1
+
