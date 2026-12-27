@@ -125,7 +125,7 @@ Each file's SPDX line is authoritative.
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
-| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)); the phone can hang going to sleep while cellular is on |
+| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. Sleep with cellular on has been tested for up to 10 minutes; battery drain with it on is not measured |
 
 **Known issue:** twice, the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge
 was being read, and the watchdog restarted the phone. The cause is not known.

@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-27 (sleep with cellular on)
+- Incoming mobile data no longer wakes the phone (`vegas/modem`, module parameter `data_wake`, default off). Calls and texts still do. Data is delivered at the next wake.
+- With the matching sleep script in `vegas-arch-linux`, the phone goes back to sleep after the modem's own housekeeping wakes. In a 10 minute test on the cable it was asleep for 424 of 600 seconds. A text and an incoming call each woke it. Battery drain is not measured.
+- A README at the top of the repository says what this tree is for.
+
 ## 2026-12-26 (video encoding)
 - Hardware video encoding (`vegas/video/venc/`, device tree node): H.264 and HEVC through MediaTek's encoder driver, enough for the Camera app to record video with sound. Tried on one phone, recordings of a dark scene only.
 

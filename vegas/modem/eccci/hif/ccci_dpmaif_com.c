@@ -4,6 +4,7 @@
  */
 
 #include <net/gro.h>
+#include <linux/moduleparam.h>
 #include <linux/list.h>
 #include <linux/device.h>
 #include <linux/module.h>
@@ -1215,6 +1216,14 @@ static int dpmaif_rxq_init_buf(struct dpmaif_rx_queue *rxq)
 	return ret;
 }
 
+/*
+ * Arriving mobile data does not wake the phone from sleep: it ends nearly every sleep within seconds. It is
+ * delivered at the next wake. Calls and texts arrive on the CCIF interrupts, which still wake it.
+ */
+static bool data_wake;
+module_param(data_wake, bool, 0444);
+MODULE_PARM_DESC(data_wake, "let incoming mobile data wake the phone (default off)");
+
 static int dpmaif_rxq_irq_init(struct dpmaif_rx_queue *rxq)
 {
 	int ret = 0;
@@ -1230,7 +1239,7 @@ static int dpmaif_rxq_irq_init(struct dpmaif_rx_queue *rxq)
 		return ret;
 	}
 
-	ret = irq_set_irq_wake(rxq->irq_id, 1);
+	ret = data_wake ? irq_set_irq_wake(rxq->irq_id, 1) : 0;
 	if (ret)
 		CCCI_ERROR_LOG(0, TAG,
 			"[%s] error: irq_set_irq_wake(%d) fail -> %d\n",

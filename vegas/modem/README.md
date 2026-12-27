@@ -20,14 +20,15 @@ With a physical SIM this has given calls with sound, texts both ways and 5G data
   [vegas-arch-linux](https://github.com/TheRealMatthew4/vegas-arch-linux): `phone/usr/local/sbin/vegas-modem-start619`
   and `src/phone/`. Data and call sound also replay messages recorded from your own phone; see `src/phone/README.md`.
 
-## Known problems
-
-- One hard lockup going to sleep with cellular on. Not fixed.
-- Calls and texts do not wake a sleeping phone.
-
 ## Sleep
 
-The modem's power domain is marked as a wake-up path, so system sleep leaves it powered and an incoming
-call can wake the phone. Also needed from userspace: switch the kernel's stuck-processor watchdog off
-around suspend (it can mistake a processor idling in s2idle for a stuck one and panic). See
-`src/sleep/vegas-sleep` in vegas-arch-linux. Tested with short sleeps only.
+- The modem's power domain is marked as a wake-up path, so system sleep leaves it powered and an incoming call or
+  text can wake the phone.
+- Incoming mobile data does not wake the phone, because it ended nearly every sleep within seconds. It is delivered
+  at the next wake. `modprobe ccci_dpmaif data_wake=1` restores the old behaviour.
+- The modem still wakes the phone about once a minute to save its settings. `src/sleep/vegas-sleep` in
+  vegas-arch-linux serves it and goes back to sleep.
+- That script also switches the kernel's stuck-processor watchdog off around suspend, which can otherwise mistake a
+  processor idling in s2idle for a stuck one and panic.
+
+Tested on one phone, in sleeps of up to 10 minutes on the cable. Battery drain with cellular on is not measured.
