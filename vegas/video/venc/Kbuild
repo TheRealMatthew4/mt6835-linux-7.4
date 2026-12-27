@@ -1,0 +1,5 @@
+obj-m += vegas_venc.o
+vegas_venc-y := mtk_vcodec_enc_drv.o mtk_vcodec_enc.o mtk_vcodec_enc_pm.o venc_drv_if.o \
+	venc/venc_vcp_if.o v2/mtk_vcodec_enc_pm_plat.o v2/vcodec_dvfs.o
+d := $(src)/../vdec
+ccflags-y += -include $(d)/stubs/vegas_compat.h -I$(d)/stubs -I$(d) -I$(src) -I$(src)/../drv/include -DCONFIG_MTK_TINYSYS_VCP_SUPPORT=1 -DCONFIG_VIDEO_MEDIATEK_VCODEC_V2=1

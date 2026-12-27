@@ -1720,3 +1720,32 @@
 		 <&vdecsys CLK_VDE2_VDEC_CKEN_ENG>;
 	clock-names = "vde", "vde-larb", "vde-vdec", "vde-active", "vde-eng";
 };
+
+/* Video encoder, driven through the video coprocessor (port of the vendor node; no bandwidth or DVFS tables). */
+/ {
+	soc {
+		venc@17020000 {
+			compatible = "mediatek,mt6835-vcodec-enc";
+			mediatek,platform = "platform:mt6835";
+			mediatek,ipm = <1>;
+			reg = <0 0x17020000 0 0x2000>;
+			reg-names = "VENC_SYS";
+			interrupts = <GIC_SPI 494 IRQ_TYPE_LEVEL_HIGH 0>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_VEN0>;
+			clocks = <&vencsys CLK_VEN1_CKE1_VENC>;
+			clock-names = "MT_CG_VENC0";
+			mediatek,larbs = <&larb7>;
+			iommus = <&iommu_mm 224>, <&iommu_mm 225>, <&iommu_mm 226>, <&iommu_mm 227>,
+				 <&iommu_mm 228>, <&iommu_mm 229>, <&iommu_mm 230>, <&iommu_mm 231>,
+				 <&iommu_mm 232>;
+		};
+	};
+};
+
+/* like the decoder's: the bus bridge needs the block's own gates to power up and down */
+&ven0_pd {
+	clocks = <&topckgen CLK_TOP_VENC_SEL>,
+		 <&vencsys CLK_VEN1_CKE0_LARB>,
+		 <&vencsys CLK_VEN1_CKE1_VENC>;
+	clock-names = "ven", "ven-larb", "ven-venc";
+};

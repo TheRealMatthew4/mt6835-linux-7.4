@@ -1727,7 +1727,7 @@
 						#power-domain-cells = <0>;
 					};
 
-					power-domain@MT6835_POWER_DOMAIN_VEN0 {
+					ven0_pd: power-domain@MT6835_POWER_DOMAIN_VEN0 {
 						reg = <MT6835_POWER_DOMAIN_VEN0>;
 						clocks = <&topckgen CLK_TOP_VENC_SEL>;
 						clock-names = "ven";

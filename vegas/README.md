@@ -49,7 +49,7 @@ work:
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
 - Light, proximity, pressure and compass sensors without the sensor co-processor, auto-brightness and the Compass app.
 - The modem: MediaTek's CCCI driver built for 7.4, its device tree, clock and power setup.
-- Hardware video decoding: MediaTek's coprocessor messaging and decoder drivers brought to 7.4 ([`video/`](video/)).
+- Hardware video decoding: MediaTek's coprocessor messaging, decoder and encoder drivers brought to 7.4 ([`video/`](video/)).
 - 9 V USB-C charging.
 - NFC, the GPU's full speed and overclock points, performance modes, and switching between Linux and Android.
 
@@ -117,7 +117,8 @@ Each file's SPDX line is authoritative.
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged, before the GPU was enabled; not measured since) |
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
-| Hardware video decoding | H.264, HEVC, VP9 work, see [`video/`](video/); no encoder |
+| Hardware video decoding | H.264, HEVC, VP9 work, see [`video/`](video/) |
+| Hardware video encoding and camera recording | H.264, HEVC; recording tried in a dark scene only |
 | USB-C fast charging | 9 V works (`fusb302`); the 30 W charge pump is not driven |
 | Volume and power keys | work |
 | Temperature sensors | read, including after deep sleep (see the warning above about the limits) |
