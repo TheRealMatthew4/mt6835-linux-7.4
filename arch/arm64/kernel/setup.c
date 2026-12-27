@@ -421,6 +421,13 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	memblock_reserve(0xc8000000, 0x04000000);
 	memblock_mark_nomap(0xc8000000, 0x04000000);
 
+	/*
+	 * 4 MiB shared with the video processor, at the address its firmware
+	 * expects. Without this the kernel hands the pages to other users.
+	 * It stays in the linear map: the VCP driver reaches it by page.
+	 */
+	memblock_reserve(0x1e0000000ULL, 0x00400000);
+
 	paging_init();
 
 	acpi_table_upgrade();

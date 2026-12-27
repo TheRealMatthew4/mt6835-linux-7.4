@@ -1,0 +1,3 @@
+obj-m += vegas_mbox.o vegas_vcp.o
+vegas_mbox-y := mtk-mbox.o mtk_tinysys_ipi.o mtk_rpmsg_mbox.o
+ccflags-y += -I$(src)/include -I$(srctree)/drivers/rpmsg -Wno-missing-prototypes

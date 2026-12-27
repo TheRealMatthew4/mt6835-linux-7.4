@@ -17,6 +17,7 @@
 
 #include "mt6835-pinfunc.h"
 
+#include <dt-bindings/usb/pd.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/iio/adc/mediatek,mt6377-auxadc.h>
 #include <dt-bindings/input/input.h>
@@ -354,6 +355,33 @@
 		ti,boost-voltage = <5000000>;
 		ti,boost-max-current = <1200000>;
 	};
+
+	/* AW35615, FUSB302 compatible. The sink asks for 5 V or 9 V at up to 2 A. */
+	typec@22 {
+		compatible = "fcs,fusb302";
+		reg = <0x22>;
+		interrupts-extended = <&pio 8 IRQ_TYPE_LEVEL_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&typec_int_pins>;
+
+		connector {
+			compatible = "usb-c-connector";
+			label = "USB-C";
+			power-role = "sink";
+			data-role = "device";
+			sink-pdos = <PDO_FIXED(5000, 2000, PDO_FIXED_USB_COMM)
+				     PDO_FIXED(9000, 2000, 0)>;
+			op-sink-microwatt = <10000000>;
+		};
+	};
+};
+
+/* charge pump bus; no driver bound yet */
+&i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c0_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
 };
 
 &pio {
@@ -403,6 +431,22 @@
 
 		pins-cd {
 			pinmux = <PINMUX_GPIO14__FUNC_GPIO14>;
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
+	i2c0_pins: i2c0-pins {
+		pins-bus {
+			pinmux = <PINMUX_GPIO127__FUNC_SCL0>,
+				 <PINMUX_GPIO128__FUNC_SDA0>;
+			bias-pull-up;
+		};
+	};
+
+	typec_int_pins: typec-int-pins {
+		pins-int {
+			pinmux = <PINMUX_GPIO8__FUNC_GPIO8>;
 			input-enable;
 			bias-pull-up;
 		};
@@ -1520,4 +1564,159 @@
 			reg = <0 0xa0000000 0 0x4000000>;
 		};
 	};
+};
+
+/* Video coprocessor: vegas/video/drv binds here. */
+/ {
+	soc {
+		vcp@1ec00000 {
+			compatible = "vegas,vcp-try";
+			reg = <0 0x1ecfb000 0 0x100>,
+			      <0 0x1ecfb100 0 0x4>,
+			      <0 0x1ecfb10c 0 0x4>,
+			      <0 0x1eca5020 0 0x4>,
+			      <0 0x1ecfc000 0 0x100>,
+			      <0 0x1ecfc100 0 0x4>,
+			      <0 0x1ecfc10c 0 0x4>,
+			      <0 0x1eca5024 0 0x4>,
+			      <0 0x1ecfd000 0 0x100>,
+			      <0 0x1ecfd100 0 0x4>,
+			      <0 0x1ecfd10c 0 0x4>,
+			      <0 0x1eca5028 0 0x4>,
+			      <0 0x1ecfe000 0 0x100>,
+			      <0 0x1ecfe100 0 0x4>,
+			      <0 0x1ecfe10c 0 0x4>,
+			      <0 0x1eca502c 0 0x4>,
+			      <0 0x1ecff000 0 0x100>,
+			      <0 0x1ecff100 0 0x4>,
+			      <0 0x1ecff10c 0 0x4>,
+			      <0 0x1eca5030 0 0x4>;
+			reg-names = "mbox0_base",
+				    "mbox0_set",
+				    "mbox0_clr",
+				    "mbox0_init",
+				    "mbox1_base",
+				    "mbox1_set",
+				    "mbox1_clr",
+				    "mbox1_init",
+				    "mbox2_base",
+				    "mbox2_set",
+				    "mbox2_clr",
+				    "mbox2_init",
+				    "mbox3_base",
+				    "mbox3_set",
+				    "mbox3_clr",
+				    "mbox3_init",
+				    "mbox4_base",
+				    "mbox4_set",
+				    "mbox4_clr",
+				    "mbox4_init";
+			interrupts = <GIC_SPI 200 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 202 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 203 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 204 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 205 IRQ_TYPE_LEVEL_HIGH 0>,
+				     <GIC_SPI 206 IRQ_TYPE_LEVEL_HIGH 0>;
+			interrupt-names = "wdt", "mbox0", "mbox1", "mbox2", "mbox3", "mbox4";
+			power-domains = <&spm MT6835_POWER_DOMAIN_MM_PROC_DORMANT>;
+			clocks = <&topckgen CLK_TOP_MMUP_SEL>,
+				 <&topckgen CLK_TOP_MAINPLL_D5_D2>;
+			clock-names = "sel", "pll";
+			iommus = <&iommu_mm ((22 << 5) | 2)>;
+		};
+	};
+};
+
+/* Video decoder and encoder: clock gates and their two memory-bus gateways (larbs). */
+/ {
+	soc {
+		vdecsys: clock-controller@1602f000 {
+			compatible = "mediatek,mt6835-vdecsys";
+			reg = <0 0x1602f000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		vencsys: clock-controller@17000000 {
+			compatible = "mediatek,mt6835-vencsys";
+			reg = <0 0x17000000 0 0x1000>;
+			#clock-cells = <1>;
+		};
+
+		larb4: smi@1602e000 {
+			compatible = "mediatek,mt6835-smi-larb";
+			reg = <0 0x1602e000 0 0x1000>;
+			clocks = <&vdecsys CLK_VDE2_LARB1_CKEN>, <&vdecsys CLK_VDE2_LARB1_CKEN>;
+			clock-names = "apb", "smi";
+			mediatek,larb-id = <4>;
+			mediatek,smi = <&smi_common>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_VDE0>;
+		};
+
+		larb7: smi@17010000 {
+			compatible = "mediatek,mt6835-smi-larb";
+			reg = <0 0x17010000 0 0x1000>;
+			clocks = <&vencsys CLK_VEN1_CKE0_LARB>, <&vencsys CLK_VEN1_CKE1_VENC>;
+			clock-names = "apb", "smi";
+			mediatek,larb-id = <7>;
+			mediatek,smi = <&smi_common>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_VEN0>;
+		};
+	};
+};
+
+&iommu_mm {
+	mediatek,larbs = <&larb0>, <&larb1>, <&larb4>, <&larb7>;
+};
+
+/* Video decoder, driven through the video coprocessor (port of the vendor node; no bandwidth or DVFS tables). */
+/ {
+	soc {
+		vdec@16000000 {
+			compatible = "mediatek,mt6835-vcodec-dec";
+			mediatek,platform = "platform:mt6835";
+			mediatek,ipm = <1>;
+			reg = <0 0x16000000 0 0x1000>, <0 0x1602f000 0 0x1000>,
+			      <0 0x16020000 0 0x1000>, <0 0x16021000 0 0x1000>,
+			      <0 0x16023000 0 0x1000>, <0 0x16025000 0 0x4000>;
+			reg-names = "VDEC_BASE", "VDEC_SYS", "VDEC_VLD", "VDEC_MC",
+				    "VDEC_MV", "VDEC_MISC";
+			interrupts = <GIC_SPI 488 IRQ_TYPE_LEVEL_HIGH 0>;
+			power-domains = <&spm MT6835_POWER_DOMAIN_VDE0>;
+			clocks = <&vdecsys CLK_VDE2_VDEC_CKEN>,
+				 <&vdecsys CLK_VDE2_VDEC_ACTIVE>,
+				 <&vdecsys CLK_VDE2_VDEC_CKEN_ENG>;
+			clock-names = "CORE_MT_CG_VDEC0", "CORE_MT_CG_VDEC1",
+				      "CORE_MT_CG_VDEC2";
+			mediatek,larbs = <&larb4>;
+			iommus = <&iommu_mm 128>, <&iommu_mm 129>, <&iommu_mm 130>, <&iommu_mm 131>, <&iommu_mm 132>, <&iommu_mm 133>, <&iommu_mm 134>, <&iommu_mm 135>, <&iommu_mm 136>;
+			m4u-ports = <128 129 130 131 132 133 134 135 136>;
+			m4u-port-names = "M4U_PORT_VDEC_MC", "M4U_PORT_VDEC_PP", "M4U_PORT_VDEC_PRED_RD", "M4U_PORT_VDEC_PRED_WR", "M4U_PORT_VDEC_PPWRAP", "M4U_PORT_VDEC_TILE", "M4U_PORT_VDEC_VLD", "M4U_PORT_VDEC_VLD2", "M4U_PORT_VDEC_AVC_MV";
+		};
+	};
+};
+
+/*
+ * Memory shared with the video coprocessor. It sits in a protected window of
+ * Motorola's mtk_iommu.c, and the hypervisor maps the multimedia IOMMU 1:1, so the
+ * pages have to be these.
+ */
+/ {
+	reserved-memory {
+		vcp_shm: vcp-shm@1e0000000 {
+			reg = <0x1 0xe0000000 0 0x400000>;
+		};
+	};
+};
+
+/*
+ * The video decoder's bus bridge only powers down and up cleanly while its own
+ * gates run; with just the top clock every second power-up cannot reach memory.
+ */
+&vde0_pd {
+	clocks = <&topckgen CLK_TOP_VDEC_SEL>,
+		 <&vdecsys CLK_VDE2_LARB1_CKEN>,
+		 <&vdecsys CLK_VDE2_VDEC_CKEN>,
+		 <&vdecsys CLK_VDE2_VDEC_ACTIVE>,
+		 <&vdecsys CLK_VDE2_VDEC_CKEN_ENG>;
+	clock-names = "vde", "vde-larb", "vde-vdec", "vde-active", "vde-eng";
 };

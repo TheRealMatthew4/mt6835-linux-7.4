@@ -375,6 +375,17 @@
 #define CLK_MDP_FIMG_IMG_DL_ASYNC0	18
 #define CLK_MDP_FIMG_IMG_DL_ASYNC1	19
 
+/* vdecsys */
+#define CLK_VDE2_VDEC_CKEN			0
+#define CLK_VDE2_VDEC_ACTIVE			1
+#define CLK_VDE2_VDEC_CKEN_ENG			2
+#define CLK_VDE2_LARB1_CKEN			3
+
+/* vencsys */
+#define CLK_VEN1_CKE0_LARB			0
+#define CLK_VEN1_CKE1_VENC			1
+#define CLK_VEN1_CKE2_JPGENC			2
+
 /* camsys_main, camsys_rawa, camsys_rawb */
 #define CLK_CAM_M_LARB13				0
 #define CLK_CAM_M_LARB14				1

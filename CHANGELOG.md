@@ -2,6 +2,10 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-26 (video decoding, 9 V charging)
+- Hardware video decoding (`vegas/video/`): H.264, HEVC and VP9 through MediaTek's decoder driver and video coprocessor. Tried on one phone; no encoder yet.
+- 9 V USB-C charging through the Type-C controller (`fusb302`), with the charge guard capping input to what the charger offers. Above 9 V and the 30 W charge pump are not supported.
+
 ## 2026-12-26 (remote kernel)
 - A new kernel can be tried over SSH without writing to storage (`vegas/u-boot/push-kernel.sh`): 64 MB of RAM is reserved for it and U-Boot starts it once.
 

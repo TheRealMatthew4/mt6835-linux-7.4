@@ -1720,7 +1720,7 @@
 						#power-domain-cells = <0>;
 					};
 
-					power-domain@MT6835_POWER_DOMAIN_VDE0 {
+					vde0_pd: power-domain@MT6835_POWER_DOMAIN_VDE0 {
 						reg = <MT6835_POWER_DOMAIN_VDE0>;
 						clocks = <&topckgen CLK_TOP_VDEC_SEL>;
 						clock-names = "vde";

@@ -18,6 +18,7 @@
 #include <linux/list.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
+#include <linux/moduleparam.h>
 #include <linux/of_address.h>
 #include <linux/of_irq.h>
 #include <linux/of_platform.h>
@@ -872,12 +873,58 @@ static void mtk_iommu_flush_iotlb_all(struct iommu_domain *domain)
 		mtk_iommu_tlb_flush_all(dom->bank->parent_data);
 }
 
+/* off at boot: syncing from the start reset the phone before it could log */
+static bool vegas_hyp_sync;
+module_param(vegas_hyp_sync, bool, 0644);
+
+/*
+ * MT6835 (Motorola vegas): the hypervisor owns the table the multimedia IOMMU
+ * walks. It copies what Linux maps in a range only when asked (the same calls
+ * mtk_plane.c makes for scan-out buffers), so ask after every change.
+ */
+/* the hypervisor takes 34-bit addresses as bits 31:12 | bits 33:32 */
+static u32 vegas_hyp_addr(u64 addr)
+{
+	return (lower_32_bits(addr) & GENMASK(31, 12)) | upper_32_bits(addr);
+}
+
+static void mtk_iommu_vegas_hyp_sync(const struct mtk_iommu_bank_data *bank,
+				     unsigned long iova, size_t size)
+{
+	/* the protected windows of this chip, from Motorola's kernel source */
+	static const u64 region[][2] = {
+		{ 0x1a0000000ULL, SZ_512M }, { 0x1c0000000ULL, SZ_512M },
+		{ 0x1e0000000ULL, SZ_256M }, { 0x1f0000000ULL, SZ_256M },
+	};
+	static bool registered;
+	u64 start = iova & PAGE_MASK, last = PAGE_ALIGN((u64)iova + size) - 1;
+	struct arm_smccc_res res;
+	int i;
+
+	if (!MTK_IOMMU_IS_TYPE(bank->parent_data->plat_data, MTK_IOMMU_TYPE_MM) ||
+	    !of_machine_is_compatible("motorola,vegas") || !READ_ONCE(vegas_hyp_sync))
+		return;
+
+	if (!registered) {
+		registered = true;
+		for (i = 0; i < ARRAY_SIZE(region); i++) {
+			arm_smccc_smc(0xbb00ffa5, region[i][0] >> PAGE_SHIFT,
+				      region[i][1] >> PAGE_SHIFT, 0, 0, 0, 0, 0, &res);
+			pr_info("vegas: hyp region %#llx -> %#lx\n", region[i][0], res.a0);
+		}
+	}
+	arm_smccc_smc(0xbb00ffa7, vegas_hyp_addr(start), vegas_hyp_addr(last), 0,
+		      0, 0, 0, 0, &res);
+	pr_debug("vegas: hyp sync %#llx..%#llx -> %#lx\n", start, last, res.a0);
+}
+
 static void mtk_iommu_iotlb_sync(struct iommu_domain *domain,
 				 struct iommu_iotlb_gather *gather)
 {
 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
 	size_t length = gather->end - gather->start + 1;
 
+	mtk_iommu_vegas_hyp_sync(dom->bank, gather->start, length);
 	mtk_iommu_tlb_flush_range_sync(gather->start, length, dom->bank);
 }
 
@@ -886,6 +933,7 @@ static int mtk_iommu_sync_map(struct iommu_domain *domain, unsigned long iova,
 {
 	struct mtk_iommu_domain *dom = to_mtk_domain(domain);
 
+	mtk_iommu_vegas_hyp_sync(dom->bank, iova, size);
 	mtk_iommu_tlb_flush_range_sync(iova, size, dom->bank);
 	return 0;
 }
@@ -943,6 +991,10 @@ static struct iommu_device *mtk_iommu_probe_device(struct device *dev)
 
 	for_each_set_bit(larbid, &larbid_msk, 32) {
 		larbdev = data->larb_imu[larbid].dev;
+		/* MT6835 larb 22 is the video coprocessor: it has no larb device. */
+		if (!larbdev && larbid == 22 &&
+		    data->plat_data->m4u_plat == M4U_MT6835)
+			continue;
 		if (!larbdev)
 			return ERR_PTR(-EINVAL);
 
@@ -984,7 +1036,8 @@ static void mtk_iommu_release_device(struct device *dev)
 
 	for_each_set_bit(larbid, &larbid_msk, 32) {
 		larbdev = data->larb_imu[larbid].dev;
-		device_link_remove(dev, larbdev);
+		if (larbdev)
+			device_link_remove(dev, larbdev);
 	}
 }
 
@@ -1720,7 +1773,8 @@ static const unsigned int mt8192_larb_region_msk[MT8192_MULTI_REGION_NR_MAX][MTK
  */
 static const u32 mt6835_larb_region_msk[MT8192_MULTI_REGION_NR_MAX][MTK_LARB_NR_MAX] = {
 	[0] = {~0, ~0, ~0},				/* larb0/1/2 */
-	[1] = {[4] = ~0, [7] = ~0},			/* larb4/7 */
+	/* larb4/7 = video decoder/encoder, 22 = video coprocessor: they share buffers */
+	[1] = {[4] = ~0, [7] = ~0, [22] = ~0},
 	[2] = {[9] = ~0, [13] = ~0, [16] = ~0,		/* larb9/13/16/17/20 */
 	       [17] = ~0, [20] = ~0},
 };
