@@ -190,7 +190,7 @@ static inline int is_ack_skb(struct sk_buff *skb)
 }
 
 #ifdef ENABLE_WQ_GRO
-static int is_skb_gro(struct sk_buff *skb)
+static int __maybe_unused is_skb_gro(struct sk_buff *skb)
 {
 	u32 packet_type;
 	u32 protocol = 0xFFFFFFFF;
@@ -236,7 +236,7 @@ static inline void napi_gro_list_flush(struct ccmni_instance *ccmni)
 	(void)napi;
 }
 
-static void ccmni_gro_flush(struct ccmni_instance *ccmni)
+static void __maybe_unused ccmni_gro_flush(struct ccmni_instance *ccmni)
 {
 	struct timespec64 curr_time, diff;
 
@@ -1220,23 +1220,12 @@ static int ccmni_rx_callback(int ccmni_idx, struct sk_buff *skb,
 		netif_receive_skb(skb);
 #endif
 	} else {
-#ifdef ENABLE_WQ_GRO
-		if (is_skb_gro(skb)) {
-			preempt_disable();
-			spin_lock_bh(ccmni->spinlock);
-			napi_gro_receive(ccmni->napi, skb);
-			ccmni_gro_flush(ccmni);
-			spin_unlock_bh(ccmni->spinlock);
-			preempt_enable();
-		} else {
-			netif_rx(skb);
-		}
-#else
-		if (!in_interrupt())
-			netif_rx(skb);
-		else
-			netif_rx(skb);
-#endif
+		/*
+		 * No GRO here. This is not a NAPI poll, and nothing completes one on this device
+		 * (napi_gro_list_flush() above does nothing), so packets handed to GRO stayed queued
+		 * until eight had piled up: replies sat for seconds and connections timed out.
+		 */
+		netif_rx(skb);
 	}
 	dev->stats.rx_packets++;
 	dev->stats.rx_bytes += skb_len;

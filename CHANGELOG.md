@@ -2,6 +2,10 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-27 (mobile data stalls)
+- Fixed pages hanging and connections timing out on mobile data (`vegas/modem/ccmni`): received packets were handed to GRO, whose queue this driver never flushed. In a test on one phone, 42 of 96 page loads failed before and none of 96 after.
+- Uploads are still slow (about 25 to 45 KB/s in the same tests). The cause is not known.
+
 ## 2026-12-27 (sleep with cellular on)
 - Incoming mobile data no longer wakes the phone (`vegas/modem`, module parameter `data_wake`, default off). Calls and texts still do. Data is delivered at the next wake.
 - With the matching sleep script in `vegas-arch-linux`, the phone goes back to sleep after the modem's own housekeeping wakes. In a 10 minute test on the cable it was asleep for 424 of 600 seconds. A text and an incoming call each woke it. Battery drain is not measured.
