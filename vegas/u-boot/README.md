@@ -63,7 +63,7 @@ U-Boot is GPL-2.0-or-later, as are the patches and script here.
 
 ## Try a kernel over SSH
 
-With the menu installed and a kernel that reserves `update@a0000000` running on the phone:
+With the menu installed and a kernel from 2026-12-28 or later running on the phone (older ones do not really keep the memory for updates free; the script checks and refuses):
 
 ```bash
 UBOOT_BUILD=../build vegas/u-boot/push-kernel.sh path/to/arch/arm64/boot/Image root@phone

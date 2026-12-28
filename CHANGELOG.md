@@ -2,6 +2,13 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (video memory clash, safer push-kernel.sh)
+- **If you use `vegas/u-boot/push-kernel.sh`, update it and the kernel first.** Earlier kernels listed the memory it writes to as reserved but did not really keep it free, because our device tree is switched in too late for that. The script could overwrite memory in use; it froze one phone. The kernel now reserves `0xa0000000-0xa3ffffff` in `arch/arm64/kernel/setup.c`, and the script writes nothing unless `/proc/iomem` shows the range as reserved. Install this kernel over USB, not with the old script.
+- **Video memory clash fixed** (`drivers/iommu/mtk_iommu.c`): the video processor's fixed address blocks are now kept out of the general pool, so buffers for recording or screen sharing can no longer land on them.
+- **Too many video encoders at once** (`vegas/video/venc`): when the video processor refuses one, only that one gets an error. Before, every running encoder was cut off or hung. With 12 at 1920x1088, 10 finished and 2 were refused; before, 8 had to be killed.
+- The encoder also reports an error when it runs out of memory while starting, instead of waiting forever. That exact case did not come up in testing.
+- Rebuild the kernel and `vegas_venc.ko`. Decoding, encoding and the camera were checked afterwards, and `push-kernel.sh` was tested over USB.
+
 ## 2026-12-28 (charging to 4.5 V, battery percentage)
 - **Charges to 4.5 V** instead of 4.34 V. The stock software and its battery table show this is a 4.5 V battery, so it never got full before. Charging now ends at about 0.27 A (Motorola: 0.28 A); one full charge was watched to the end. Use the new `vegas/charge-guard` with it. Only for the original battery type.
 - **Battery percentage:** each small step was counted as a full percent too often, so the number fell too fast in use and rose too fast on the charger. It now follows the measured charge and corrects itself gradually. Checked with calculations (`vegas/battery/test/`), not yet over a real night. A start with the charger plugged in no longer reads too high.

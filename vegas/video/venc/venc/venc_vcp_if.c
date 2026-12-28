@@ -210,6 +210,16 @@ static int venc_vcp_ipi_send(struct venc_inst *inst, void *msg, int len, bool is
 				inst->vcu_inst.signaled, timeout);
 		inst->vcu_inst.signaled = false;
 
+		/*
+		 * The firmware answered, but said no (for example, too many
+		 * encoders). It is still fine, so only this request fails;
+		 * a halt would cut off everyone else. The decoder does the same.
+		 */
+		if (ret && inst->vcu_inst.failure) {
+			mtk_vcodec_err(inst, "vcp refused ipi %X", *(u32 *)msg);
+			mutex_unlock(&inst->ctx->dev->ipi_mutex);
+			return -EIO;
+		}
 		if (ret == 0 || inst->vcu_inst.failure) {
 			mtk_vcodec_err(inst, "wait vcp ipi %X ack time out or fail!%d %d",
 				*(u32 *)msg, ret, inst->vcu_inst.failure);
@@ -283,6 +293,8 @@ static void handle_venc_mem_alloc(struct venc_vcu_ipi_mem_op *msg)
 		/* reset prevent VCP TF */
 		msg->mem.pa = 0;
 		msg->mem.iova = 0;
+		if (!IS_ERR_OR_NULL(vcu))
+			WRITE_ONCE(vcu->no_mem, true);
 	} else if (msg->mem.type != MEM_TYPE_FOR_SHM) {
 		tmp = kmalloc(sizeof(struct vcp_enc_mem_list), GFP_KERNEL);
 		if (tmp) {
@@ -1733,7 +1745,11 @@ static int venc_vcp_set_param(unsigned long handle,
 				venc_mpeg4_get_level(inst, enc_prm->level);
 		}
 		inst->vsi->config.wfd = 0;
+		WRITE_ONCE(inst->vcu_inst.no_mem, false);
 		ret = vcp_enc_set_param(inst, type, enc_prm);
+		/* the firmware reports success even so, and then never returns a frame */
+		if (!ret && READ_ONCE(inst->vcu_inst.no_mem))
+			ret = -ENOMEM;
 		if (ret)
 			break;
 

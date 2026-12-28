@@ -1109,6 +1109,17 @@ static int mtk_iommu_of_xlate(struct device *dev,
 	return iommu_fwspec_add_ids(dev, args->args, 1);
 }
 
+/*
+ * MT6835 (Motorola vegas): what the video coprocessor's driver maps at fixed
+ * addresses, which the DMA allocator must not hand out. The video devices share
+ * one domain. Keep in step with FW_IOVA, BUF_IOVA and SHM_IOVA in vegas_vcp.c.
+ */
+static const struct mtk_iommu_iova_region vegas_vcp_fixed[] = {
+	{ .iova_base = 0x106c00000ULL, .size = SZ_8M },		/* firmware */
+	{ .iova_base = 0x1a0000000ULL, .size = SZ_64M },	/* working buffers */
+	{ .iova_base = 0x1e0000000ULL, .size = SZ_4M },		/* shared memory */
+};
+
 static void mtk_iommu_get_resv_regions(struct device *dev,
 				       struct list_head *head)
 {
@@ -1135,6 +1146,23 @@ static void mtk_iommu_get_resv_regions(struct device *dev,
 		if (!region)
 			return;
 
+		list_add_tail(&region->list, head);
+	}
+
+	if (data->plat_data->m4u_plat != M4U_MT6835 ||
+	    !MTK_IOMMU_IS_TYPE(data->plat_data, MTK_IOMMU_TYPE_MM) ||
+	    !of_machine_is_compatible("motorola,vegas"))
+		return;
+	for (i = 0; i < ARRAY_SIZE(vegas_vcp_fixed); i++) {
+		resv = &vegas_vcp_fixed[i];
+		if (resv->iova_base < curdom->iova_base ||
+		    resv->iova_base + resv->size > curdom->iova_base + curdom->size)
+			continue;
+		region = iommu_alloc_resv_region(resv->iova_base, resv->size,
+						 prot, IOMMU_RESV_RESERVED,
+						 GFP_KERNEL);
+		if (!region)
+			return;
 		list_add_tail(&region->list, head);
 	}
 }

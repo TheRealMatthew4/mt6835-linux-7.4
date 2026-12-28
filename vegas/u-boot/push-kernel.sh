@@ -6,8 +6,8 @@
 #
 # Runs a new kernel on the phone once, over SSH. Nothing is written to the phone's storage: the kernel
 # waits in reserved RAM, U-Boot starts it on the next start, and any later restart returns to the
-# installed kernel. Needs both the U-Boot patches in vegas/u-boot/ and a kernel that reserves
-# update@a0000000. Extra ssh options (a key, a port) go in SSH_OPTS.
+# installed kernel. Needs both the U-Boot patches in vegas/u-boot/ and a kernel that really
+# reserves 0xa0000000-0xa3ffffff (checked before anything is written). Extra ssh options (a key, a port) go in SSH_OPTS.
 set -euo pipefail
 : "${UBOOT_BUILD:?set UBOOT_BUILD to your U-Boot build directory}"
 [ $# -eq 2 ] || { echo "usage: $0 Image root@phone" >&2; exit 1; }
@@ -29,7 +29,17 @@ EOF
 cat > "$t/stage.py" <<'PY'
 import mmap, os, ctypes
 data = open("/var/tmp/update.itb", "rb").read()
-assert len(data) <= 0x4000000 and "update@a0000000" in os.listdir("/sys/firmware/devicetree/base/reserved-memory"), "this kernel keeps no room for updates"
+# The device tree node alone proves nothing: the running kernel must really keep this memory free,
+# or writing here overwrites live data and can hang the phone.
+def kept(start, end):
+    for line in open("/proc/iomem"):
+        span, _, name = line.strip().partition(" : ")
+        a, b = (int(x, 16) for x in span.split("-"))
+        if name == "reserved" and a <= start and b >= end:
+            return True
+    return False
+if len(data) > 0x4000000 or not kept(0xa0000000, 0xa3ffffff):
+    raise SystemExit("This kernel does not keep the memory for updates free. Nothing was written; install over USB instead.")
 fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
 m = mmap.mmap(fd, (len(data) + 0xfff) & ~0xfff, offset=0xa0000000)
 m[:len(data)] = data
@@ -42,7 +52,8 @@ PY
 echo "sending $want"
 scp -q "${K[@]}" "$t/p.itb" $host:/var/tmp/update.itb
 scp -q "${K[@]}" "$t/stage.py" $host:/var/tmp/stage-update.py
-ssh "${K[@]}" $host 'python3 /var/tmp/stage-update.py && sync && (sleep 1; systemctl reboot) >/dev/null 2>&1 &'
+ssh "${K[@]}" $host 'python3 /var/tmp/stage-update.py' || { ssh "${K[@]}" $host 'rm -f /var/tmp/update.itb'; exit 1; }
+ssh "${K[@]}" $host 'sync; (sleep 1; systemctl reboot) >/dev/null 2>&1 &'
 sleep 50
 for i in $(seq 40); do got=$(timeout 15 ssh "${K[@]}" $host uname -v 2>/dev/null) && break; sleep 5; done
 echo "phone is running: ${got:-nothing yet - hold power to get the installed kernel back}"

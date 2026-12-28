@@ -428,6 +428,13 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	 */
 	memblock_reserve(0x1e0000000ULL, 0x00400000);
 
+	/*
+	 * 64 MiB where push-kernel.sh leaves a kernel update for U-Boot. Our
+	 * device tree is switched in below, too late for its reserved-memory
+	 * nodes to count, so reserve it here as well.
+	 */
+	memblock_reserve(0xa0000000, 0x04000000);
+
 	paging_init();
 
 	acpi_table_upgrade();
