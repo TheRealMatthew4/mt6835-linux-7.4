@@ -610,11 +610,6 @@ static int mtk_vcodec_dec_probe(struct platform_device *pdev)
 	INIT_WORK(&dev->check_alive_work.work, mtk_vdec_check_alive_work);
 	dev->check_alive_work.ctx = NULL;
 #endif
-	ret = video_register_device(vfd_dec, VFL_TYPE_VIDEO, -1);
-	if (ret) {
-		mtk_v4l2_err("Failed to register video device");
-		goto err_dec_reg;
-	}
 
 	for (i = 0; i < NUM_MAX_VDEC_M4U_PORT; i++)
 		dev->dec_m4u_ports[i] = 0;
@@ -666,8 +661,6 @@ static int mtk_vcodec_dec_probe(struct platform_device *pdev)
 
 	mtk_vdec_translation_fault_callback_setting(dev);
 #endif
-	mtk_v4l2_debug(0, "decoder registered as /dev/video%d",
-				   vfd_dec->num);
 
 	mtk_prepare_vdec_dvfs(dev);
 	mtk_prepare_vdec_emi_bw(dev);
@@ -685,6 +678,18 @@ static int mtk_vcodec_dec_probe(struct platform_device *pdev)
 	INIT_LIST_HEAD(&dev->prop_param_list);
 	mutex_init(&dev->prop_param_mutex);
 	dev_ptr = dev;
+
+	/*
+	 * Last: udev opens the device as soon as it appears, and a reply from the
+	 * video processor is lost if its handler is not registered by then.
+	 */
+	ret = video_register_device(vfd_dec, VFL_TYPE_VIDEO, -1);
+	if (ret) {
+		mtk_v4l2_err("Failed to register video device");
+		goto err_dec_reg;
+	}
+	mtk_v4l2_debug(0, "decoder registered as /dev/video%d",
+				   vfd_dec->num);
 
 	return 0;
 

@@ -520,11 +520,6 @@ static int mtk_vcodec_enc_probe(struct platform_device *pdev)
 		goto err_event_workq;
 	}
 
-	ret = video_register_device(vfd_enc, VFL_TYPE_VIDEO, -1);
-	if (ret) {
-		mtk_v4l2_err("Failed to register video device");
-		goto err_enc_reg;
-	}
 
 #if IS_ENABLED(CONFIG_MTK_IOMMU)
 	dev->io_domain = iommu_get_domain_for_dev(&pdev->dev);
@@ -549,8 +544,6 @@ static int mtk_vcodec_enc_probe(struct platform_device *pdev)
 		dma_set_max_seg_size(&pdev->dev, (unsigned int)DMA_BIT_MASK(34));
 	}
 #endif
-	mtk_v4l2_debug(0, "encoder registered as /dev/video%d",
-				   vfd_enc->num);
 
 #if IS_ENABLED(CONFIG_MTK_IOMMU)
 	mtk_venc_translation_fault_callback_setting(dev);
@@ -572,6 +565,18 @@ static int mtk_vcodec_enc_probe(struct platform_device *pdev)
 	INIT_LIST_HEAD(&dev->prop_param_list);
 	mutex_init(&dev->prop_param_mutex);
 	dev_ptr = dev;
+
+	/*
+	 * Last: udev opens the device as soon as it appears, and a reply from the
+	 * video processor is lost if its handler is not registered by then.
+	 */
+	ret = video_register_device(vfd_enc, VFL_TYPE_VIDEO, -1);
+	if (ret) {
+		mtk_v4l2_err("Failed to register video device");
+		goto err_enc_reg;
+	}
+	mtk_v4l2_debug(0, "encoder registered as /dev/video%d",
+				   vfd_enc->num);
 
 	return 0;
 

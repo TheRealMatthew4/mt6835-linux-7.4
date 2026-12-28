@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (video codec stuck after some restarts)
+- **Fixed the video decoder getting stuck on some startups** (2 of 8 on one phone). Browsers then hung for about 30 seconds before opening a video or the camera, and the log showed `null ptr dev=vcp_mboxdev ipi_id=1` followed by `ack time out`.
+- `vegas/video/vdec`, `vegas/video/venc`: the drivers registered their video device before the handler for the video processor's replies, so a reply was lost if udev opened the device in between. They now register it last. Rebuild and reinstall `vegas_vdec.ko` and `vegas_venc.ko`; the kernel image is unchanged.
+- Four restarts in a row were clean, with decoding, encoding and the camera checked after each.
+
 ## 2026-12-28 (camera notes)
 - `vegas/camera/README.md` points to the new on-demand camera service in vegas-arch-linux. No kernel change.
 
