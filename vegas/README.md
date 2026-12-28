@@ -51,6 +51,8 @@ work:
 - The modem: MediaTek's CCCI driver built for 7.4, its device tree, clock and power setup.
 - Hardware video decoding: MediaTek's coprocessor messaging, decoder and encoder drivers brought to 7.4 ([`video/`](video/)).
 - 9 V USB-C charging.
+- USB host mode: the SC8541 gate that powers the USB-C port, and the USB controller reset that makes switching between a
+  PC and a drive safe. Tried with one USB drive; keyboards, mice and hubs are untested.
 - NFC, the GPU's full speed and overclock points, performance modes, and switching between Linux and Android.
 
 Built on:
