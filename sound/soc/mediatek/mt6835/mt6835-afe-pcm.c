@@ -409,6 +409,8 @@ static const struct snd_kcontrol_new memif_ul2_ch1_mix[] = {
 				    I_DL6_CH1, 1, 0),
 	SOC_DAPM_SINGLE_AUTODISABLE("DL7_CH1", AFE_CONN5_1,
 				    I_DL7_CH1, 1, 0),
+	SOC_DAPM_SINGLE_AUTODISABLE("CONNSYS_I2S_CH1", AFE_CONN5_1,
+				    I_CONNSYS_I2S_CH1, 1, 0),
 };
 
 static const struct snd_kcontrol_new memif_ul2_ch2_mix[] = {
@@ -428,6 +430,8 @@ static const struct snd_kcontrol_new memif_ul2_ch2_mix[] = {
 				    I_DL6_CH2, 1, 0),
 	SOC_DAPM_SINGLE_AUTODISABLE("DL7_CH2", AFE_CONN6_1,
 				    I_DL7_CH2, 1, 0),
+	SOC_DAPM_SINGLE_AUTODISABLE("CONNSYS_I2S_CH2", AFE_CONN6_1,
+				    I_CONNSYS_I2S_CH2, 1, 0),
 };
 
 static const struct snd_kcontrol_new memif_ul3_ch1_mix[] = {
@@ -591,6 +595,8 @@ static const struct snd_soc_dapm_route mt6835_memif_routes[] = {
 	{"UL1_CH4", "ADDA_UL_CH2", "ADDA_UL_Mux"},
 	{"UL2", NULL, "UL2_CH1"},
 	{"UL2", NULL, "UL2_CH2"},
+	{"UL2_CH1", "CONNSYS_I2S_CH1", "Connsys I2S"},
+	{"UL2_CH2", "CONNSYS_I2S_CH2", "Connsys I2S"},
 	{"UL_MONO_2", NULL, "UL_MONO_2_CH1"},
 	{"UL_MONO_2_CH1", "ADDA_UL_CH1", "ADDA_UL_Mux"},
 	{"UL_MONO_3", NULL, "UL_MONO_3_CH1"},
@@ -1776,6 +1782,14 @@ static bool mt6835_is_volatile_reg(struct device *dev, unsigned int reg)
 	case AFE_ASRC_2CH_CON3:
 	case AFE_ASRC_2CH_CON4:
 	case AFE_ASRC_2CH_CON5:
+	/*
+	 * These three hold settings, not status. Volatile so that the cache
+	 * never writes them back: that needs the converter's clock, which is
+	 * only on while the Connsys I2S is in use.
+	 */
+	case AFE_ASRC_2CH_CON6:
+	case AFE_ASRC_2CH_CON9:
+	case AFE_ASRC_2CH_CON10:
 	case AFE_ASRC_2CH_CON7:
 	case AFE_ASRC_2CH_CON8:
 	case AFE_ASRC_2CH_CON12:

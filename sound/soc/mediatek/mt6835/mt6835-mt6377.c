@@ -239,6 +239,11 @@ SND_SOC_DAILINK_DEFS(adda,
 		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
 		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
 
+SND_SOC_DAILINK_DEFS(connsys_i2s,
+		     DAILINK_COMP_ARRAY(COMP_CPU("CONNSYS_I2S")),
+		     DAILINK_COMP_ARRAY(COMP_DUMMY()),
+		     DAILINK_COMP_ARRAY(COMP_EMPTY()));
+
 #define MT6835_FE_LINK(_name, _defs, _playback)			\
 	{							\
 		.name = _name,					\
@@ -294,6 +299,14 @@ static struct snd_soc_dai_link mt6835_mt6377_dai_links[] = {
 			   SND_SOC_DAIFMT_CBC_CFC,
 		.be_hw_params_fixup = mt6835_i2s3_be_hw_params_fixup,
 		SND_SOC_DAILINK_REG(i2s3),
+	},
+	{
+		/* FM radio */
+		.name = "CONNSYS_I2S_BE",
+		.no_pcm = 1,
+		.capture_only = 1,
+		.ignore_suspend = 1,
+		SND_SOC_DAILINK_REG(connsys_i2s),
 	},
 };
 

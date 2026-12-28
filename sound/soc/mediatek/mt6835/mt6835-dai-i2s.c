@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * MT6835 AFE I2S3 output.
+ * MT6835 AFE I2S3 output and Connsys I2S input.
  *
- * Only the one serial port the Motorola Moto G Power 2026 uses: its two
+ * Only the serial ports the Motorola Moto G Power 2026 uses: its two
  * speaker amplifiers and its earpiece amplifier listen on I2S3. The AFE
  * registers are those of the MT8192; the programming follows
  * mt8192-dai-i2s.c (Copyright (c) 2020 MediaTek Inc.).
+ *
+ * FM radio sound arrives from the Wi-Fi/Bluetooth/FM chip on the Connsys
+ * I2S. That chip is the clock master; an asynchronous sample rate converter
+ * takes the sound over to the AFE clock. Its programming is that of
+ * MediaTek's mt6835-dai-i2s.c (GPL-2.0, Copyright (c) 2021 MediaTek Inc.).
  *
  * Copyright (c) 2026 TheRealMatthew4
  */
@@ -33,6 +38,7 @@ static const struct snd_kcontrol_new mtk_i2s3_ch2_mix[] = {
 };
 
 static const struct snd_soc_dapm_widget mtk_dai_i2s_widgets[] = {
+	SND_SOC_DAPM_INPUT("CONNSYS"),
 	SND_SOC_DAPM_MIXER("I2S3_CH1", SND_SOC_NOPM, 0, 0,
 			   mtk_i2s3_ch1_mix, ARRAY_SIZE(mtk_i2s3_ch1_mix)),
 	SND_SOC_DAPM_MIXER("I2S3_CH2", SND_SOC_NOPM, 0, 0,
@@ -43,6 +49,8 @@ static const struct snd_soc_dapm_widget mtk_dai_i2s_widgets[] = {
 };
 
 static const struct snd_soc_dapm_route mtk_dai_i2s_routes[] = {
+	{"Connsys I2S", NULL, "CONNSYS"},
+
 	{"I2S3_CH1", "DL1_CH1", "DL1"},
 	{"I2S3_CH2", "DL1_CH2", "DL1"},
 	{"I2S3_CH1", "DL2_CH1", "DL2"},
@@ -78,7 +86,107 @@ static const struct snd_soc_dai_ops mtk_dai_i2s3_ops = {
 	.hw_params = mtk_dai_i2s3_hw_params,
 };
 
+static int mtk_dai_connsys_i2s_hw_params(struct snd_pcm_substream *substream,
+					 struct snd_pcm_hw_params *params,
+					 struct snd_soc_dai *dai)
+{
+	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+	unsigned int rate = params_rate(params);
+	unsigned int con;
+
+	/*
+	 * The converter's clock first: touching its registers without it is a
+	 * bus error, and DAPM would only switch it on after this.
+	 */
+	regmap_update_bits(afe->regmap, AUDIO_TOP_CON1,
+			   PDN_CONNSYS_I2S_ASRC_MASK_SFT, 0);
+
+	/* slave, I2S format, 16 bits, through the rate converter */
+	con = MT6835_I2S_FMT_I2S << I2S_FMT_SFT;
+	con |= 1 << I2S_SRC_SFT;
+	con |= mt6835_rate_transform(afe->dev, rate, dai->id) << I2S_MODE_SFT;
+	regmap_write(afe->regmap, AFE_CONNSYS_I2S_CON, con);
+
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON3,
+		     rate == 44100 ? 0x001b9000 : 0x001e0000);
+
+	/* calibration of the incoming clock */
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON4, 0x00140000);
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON9, 0x00036000);
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON10, 0x0002fc00);
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON6, 0x00007ef4);
+	regmap_write(afe->regmap, AFE_ASRC_2CH_CON5, 0x00ff5986);
+
+	regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON2,
+			   CHSET_IS_MONO_MASK_SFT, 0);
+	return 0;
+}
+
+static int mtk_dai_connsys_i2s_hw_free(struct snd_pcm_substream *substream,
+				       struct snd_soc_dai *dai)
+{
+	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+
+	return regmap_update_bits(afe->regmap, AUDIO_TOP_CON1,
+				  PDN_CONNSYS_I2S_ASRC_MASK_SFT,
+				  PDN_CONNSYS_I2S_ASRC_MASK_SFT);
+}
+
+static int mtk_dai_connsys_i2s_trigger(struct snd_pcm_substream *substream,
+				       int cmd, struct snd_soc_dai *dai)
+{
+	struct mtk_base_afe *afe = snd_soc_dai_get_drvdata(dai);
+
+	switch (cmd) {
+	case SNDRV_PCM_TRIGGER_START:
+	case SNDRV_PCM_TRIGGER_RESUME:
+		regmap_update_bits(afe->regmap, AFE_CONNSYS_I2S_CON,
+				   I2S_EN_MASK_SFT, 1 << I2S_EN_SFT);
+		regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON5,
+				   CALI_EN_MASK_SFT, 1 << CALI_EN_SFT);
+		regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON0,
+				   ASRC_CON0_CHSET_STR_CLR_MASK_SFT,
+				   1 << ASRC_CON0_CHSET_STR_CLR_SFT);
+		regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON0,
+				   ASM_ON_MASK_SFT, 1 << ASM_ON_SFT);
+		return 0;
+	case SNDRV_PCM_TRIGGER_STOP:
+	case SNDRV_PCM_TRIGGER_SUSPEND:
+		regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON0,
+				   ASM_ON_MASK_SFT, 0);
+		regmap_update_bits(afe->regmap, AFE_ASRC_2CH_CON5,
+				   CALI_EN_MASK_SFT, 0);
+		regmap_update_bits(afe->regmap, AFE_CONNSYS_I2S_CON,
+				   I2S_EN_MASK_SFT, 0);
+		regmap_update_bits(afe->regmap, AFE_CONNSYS_I2S_CON,
+				   I2S_BYPSRC_MASK_SFT, 1 << I2S_BYPSRC_SFT);
+		return 0;
+	default:
+		return -EINVAL;
+	}
+}
+
+static const struct snd_soc_dai_ops mtk_dai_connsys_i2s_ops = {
+	.hw_params = mtk_dai_connsys_i2s_hw_params,
+	.hw_free = mtk_dai_connsys_i2s_hw_free,
+	.trigger = mtk_dai_connsys_i2s_trigger,
+};
+
 static struct snd_soc_dai_driver mtk_dai_i2s_driver[] = {
+	{
+		.name = "CONNSYS_I2S",
+		.id = MT6835_DAI_CONNSYS_I2S,
+		.capture = {
+			.stream_name = "Connsys I2S",
+			.channels_min = 1,
+			.channels_max = 2,
+			.rates = SNDRV_PCM_RATE_44100 | SNDRV_PCM_RATE_48000,
+			.formats = SNDRV_PCM_FMTBIT_S16_LE |
+				   SNDRV_PCM_FMTBIT_S24_LE |
+				   SNDRV_PCM_FMTBIT_S32_LE,
+		},
+		.ops = &mtk_dai_connsys_i2s_ops,
+	},
 	{
 		.name = "I2S3",
 		.id = MT6835_DAI_I2S_3,
