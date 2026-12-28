@@ -122,7 +122,7 @@ Each file's SPDX line is authoritative.
 | Hardware video decoding | H.264, HEVC, VP9 work, see [`video/`](video/) |
 | Hardware video encoding and camera recording | H.264, HEVC; recording tried in a dark scene only |
 | USB-C fast charging | 9 V works (`fusb302`). 30 W with PPS chargers is experimental and runs from userspace: [`src/fast-charge`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fast-charge) |
-| FM radio | works with wired headphones as the antenna, mono only, see [`fm/`](fm/) |
+| FM radio | works with wired headphones as the antenna, in stereo, see [`fm/`](fm/) |
 | GPS | a position by a window with the external GPS modules; not measured further |
 | Volume and power keys | work |
 | Temperature sensors | read, including after deep sleep (see the warning above about the limits) |

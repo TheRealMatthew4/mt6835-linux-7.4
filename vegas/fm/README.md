@@ -6,8 +6,13 @@ cannot receive it.
 **Works** (one phone, 2026-12-28): tuning, scanning 87.9-107.9 MHz in about 5 seconds, RDS station text and song titles,
 sound through wired headphones and Bluetooth. Wi-Fi, Bluetooth and GPS keep working next to it.
 
-**Not working or not tested:** stereo (the chip reported mono on every station tried, also when set to automatic), and
-deep sleep while the radio is on.
+**Stereo:** as shipped, the chip plays stereo only from about -70 dBm, and fully from about -62. The headphone cable here gave
+-72 to -80, so everything was mono (Motorola's own driver does the same). The patch makes the chip's signal meter read 12 dB
+more, so stereo starts earlier; reported signal values are corrected back. The driver does this in memory, the firmware files
+stay as they are. Module parameter `stereo_boost`: steps of 1.5 dB, 8 by default, 0 for the shipped behaviour. Scans then also
+accept more weak stations.
+
+**Not tested:** deep sleep while the radio is on.
 
 ## Parts
 

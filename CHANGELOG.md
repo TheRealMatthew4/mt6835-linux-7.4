@@ -2,8 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (FM stereo)
+- **FM radio plays in stereo.** The chip only switched to stereo at signals stronger than a headphone cable usually gives. The driver patch in `vegas/fm` now moves that point by 12 dB (`stereo_boost`). Measured on four stations on one phone: left and right differ, the difference follows the music on the one checked closely, and it sounds good by ear. Rebuild `fmradio_drv_mt6631_6635.ko`; kernel unchanged.
+
 ## 2026-12-28 (FM radio)
-- **FM radio works**, with wired headphones as the antenna: tuning, scanning, station and song text, and sound. New Connsys I2S input in the MT6835 sound driver, and [`vegas/fm`](vegas/fm/) with a patch for MediaTek's FM driver and build notes. Mono only so far. Nothing changes until you add the modules.
+- **FM radio works**, with wired headphones as the antenna: tuning, scanning, station and song text, and sound. New Connsys I2S input in the MT6835 sound driver, and [`vegas/fm`](vegas/fm/) with a patch for MediaTek's FM driver and build notes. Mono only at first, see above. Nothing changes until you add the modules.
 - `wmt_drv.ko` has to be rebuilt with FM switched on. With that version Wi-Fi and Bluetooth still work, and GPS found its position while the radio was playing.
 - The rate converter's registers cause a bus error when touched with their clock off. An early version of this change crashed the phone that way; the clock is now switched on first, and the register cache no longer writes them back.
 
