@@ -440,6 +440,9 @@ void mtu3_deconfig_ep(struct mtu3 *mtu, struct mtu3_ep *mep);
 void mtu3_ep_stall_set(struct mtu3_ep *mep, bool set);
 void mtu3_start(struct mtu3 *mtu);
 void mtu3_stop(struct mtu3 *mtu);
+void mtu3_switch_to_host(struct mtu3 *mtu);
+void ssusb_ip_sw_reset(struct ssusb_mtk *ssusb);
+int mtu3_switch_to_device(struct mtu3 *mtu);
 void mtu3_dev_on_off(struct mtu3 *mtu, int is_on);
 
 int mtu3_gadget_setup(struct mtu3 *mtu);

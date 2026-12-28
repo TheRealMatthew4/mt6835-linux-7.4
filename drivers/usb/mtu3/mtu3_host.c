@@ -367,12 +367,35 @@ static void ssusb_host_cleanup(struct ssusb_mtk *ssusb)
  * Because the host driver will keep link with devices attached when system
  * enters suspend mode, so no need to control VBUSes after initialization.
  */
+/* Set up the host side after a reset of the whole IP */
+void ssusb_host_restore(struct ssusb_mtk *ssusb)
+{
+	mtu3_setbits(ssusb->ippc_base, SSUSB_U2_CTRL(0), SSUSB_U2_PORT_OTG_SEL);
+	ssusb_host_enable(ssusb);
+	ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_HOST);
+}
+
+int ssusb_host_populate(struct ssusb_mtk *ssusb)
+{
+	return of_platform_populate(ssusb->dev->of_node, NULL, NULL, ssusb->dev);
+}
+
+void ssusb_host_depopulate(struct ssusb_mtk *ssusb)
+{
+	of_platform_depopulate(ssusb->dev);
+}
+
 int ssusb_host_init(struct ssusb_mtk *ssusb, struct device_node *parent_dn)
 {
 	struct device *parent_dev = ssusb->dev;
 	int ret;
 
 	ssusb_host_setup(ssusb);
+
+	/* The xHCI device only exists while the port is a host */
+	if (ssusb->otg_switch.role_sw_used &&
+	    usb_get_role_switch_default_mode(parent_dev) == USB_DR_MODE_PERIPHERAL)
+		return 0;
 
 	ret = of_platform_populate(parent_dn, NULL, NULL, parent_dev);
 	if (ret) {

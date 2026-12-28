@@ -150,20 +150,30 @@ static void ssusb_mode_sw_work(struct work_struct *work)
 	mtu3_dbg_trace(ssusb->dev, "set role : %s", usb_role_string(desired_role));
 	pm_runtime_get_sync(ssusb->dev);
 
+	/*
+	 * The host and device sides share the DMA engine. Once one side has been
+	 * in use, the other one reads and writes at wrong addresses, which
+	 * corrupts memory or stalls the bus. So stop the old side, reset the
+	 * whole IP, and let the new side start from scratch.
+	 */
 	switch (desired_role) {
 	case USB_ROLE_HOST:
-		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_HOST);
-		mtu3_stop(mtu);
+		mtu3_switch_to_host(mtu);
+		ssusb_ip_sw_reset(ssusb);
+		ssusb_host_restore(ssusb);
 		switch_port_to_host(ssusb);
 		ssusb_set_vbus(otg_sx, 1);
 		ssusb->is_host = true;
+		ssusb_host_populate(ssusb);
 		break;
 	case USB_ROLE_DEVICE:
-		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
+		ssusb_host_depopulate(ssusb);
 		ssusb->is_host = false;
 		ssusb_set_vbus(otg_sx, 0);
+		ssusb_ip_sw_reset(ssusb);
+		ssusb_set_force_mode(ssusb, MTU3_DR_FORCE_DEVICE);
 		switch_port_to_device(ssusb);
-		mtu3_start(mtu);
+		mtu3_switch_to_device(mtu);
 		break;
 	case USB_ROLE_NONE:
 	default:

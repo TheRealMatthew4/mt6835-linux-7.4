@@ -1110,6 +1110,27 @@ static int mtu3_hw_restore(struct mtu3 *mtu)
 	return 0;
 }
 
+/* Stop the gadget and its DMA before the port becomes a host */
+void mtu3_switch_to_host(struct mtu3 *mtu)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&mtu->lock, flags);
+	if (mtu->g.speed != USB_SPEED_UNKNOWN) {
+		mtu3_gadget_disconnect(mtu);
+		mtu->g.speed = USB_SPEED_UNKNOWN;
+	}
+	mtu3_stop(mtu);
+	spin_unlock_irqrestore(&mtu->lock, flags);
+}
+
+/* The IP was reset on the way back from host mode: set it up again and start */
+int mtu3_switch_to_device(struct mtu3 *mtu)
+{
+	mtu->is_active = 1;
+	return mtu3_hw_restore(mtu);
+}
+
 int ssusb_gadget_resume(struct ssusb_mtk *ssusb, pm_message_t msg)
 {
 	struct mtu3 *mtu = ssusb->u3d;

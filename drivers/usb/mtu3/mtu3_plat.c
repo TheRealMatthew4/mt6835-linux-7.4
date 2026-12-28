@@ -174,7 +174,7 @@ static void ssusb_rscs_exit(struct ssusb_mtk *ssusb)
 	ssusb_phy_exit(ssusb);
 }
 
-static void ssusb_ip_sw_reset(struct ssusb_mtk *ssusb)
+void ssusb_ip_sw_reset(struct ssusb_mtk *ssusb)
 {
 	/* reset whole ip (xhci & u3d) */
 	mtu3_setbits(ssusb->ippc_base, U3D_SSUSB_IP_PW_CTRL0, SSUSB_IP_SW_RST);
@@ -498,6 +498,8 @@ static int resume_ip_and_ports(struct ssusb_mtk *ssusb, pm_message_t msg)
 		ssusb_host_resume(ssusb, false);
 		break;
 	case USB_DR_MODE_OTG:
+		if (ssusb->ip_lost && ssusb->is_host)
+			ssusb_host_restore(ssusb);
 		ssusb_host_resume(ssusb, !ssusb->is_host);
 		if (!ssusb->is_host)
 			ssusb_gadget_resume(ssusb, msg);
