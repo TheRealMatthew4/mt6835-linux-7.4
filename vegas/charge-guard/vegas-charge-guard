@@ -10,9 +10,12 @@
 2. Battery temperature (stock JEITA from the vendor charger node):
       < 0 C        no charging
       0..10 C      CV 4.24 V, 1 A
-      10..45 C     CV 4.34 V, full current
+      10..15 C     CV 4.5 V, at most 2.5 A
+      15..45 C     CV 4.5 V, full current
       45..50 C     CV 4.24 V, 1 A
       >= 50 C      no charging until below 47 C
+3. Charge limit (vegas-charge-limit, the switch in Settings): no charging from 80 % up, again from
+   77 % down, unless "once" was asked for since the charger was plugged in.
    "No charging" sets the charge current to 0: the adapter still powers the phone.
 """
 import os, time
@@ -22,7 +25,7 @@ B = "/sys/class/power_supply/battery/"
 # the i2c bus number differs between kernels (2 on 6.19, 10 on 7.4)
 REGS = next(iter(__import__("glob").glob("/sys/kernel/debug/regmap/*-006a/registers")), "")
 FULL_I = None            # chip maximum from the device tree, read at start
-CV_NORMAL, CV_LOW = 4_336_000, 4_240_000      # 16 mV steps: 4.336 is the step at or under stock 4.34
+CV_NORMAL, CV_LOW = 4_496_000, 4_240_000      # 16 mV steps: 4.496 is the step under stock 4.5 V
 SLOW_I = 1_024_000
 INPUT = {1: 500_000, 2: 1_500_000, 3: 3_000_000, 5: 3_000_000, 6: 3_000_000}
 
@@ -52,6 +55,53 @@ def vbus_stat():
     return None
 
 
+def pd_contract():
+    """(volts_uV, amps_uA) of a USB PD contract above 5 V, else None (no tcpm port on the normal kernel)."""
+    for d in __import__("glob").glob("/sys/class/power_supply/tcpm-source-psy-*/"):
+        if rd(d + "online", "0") != "0":
+            v, i = int(rd(d + "voltage_now", "0")), int(rd(d + "current_max", "0"))
+            if v > 5_000_000 and i > 0:
+                return v, i
+    return None
+
+
+LIMIT, ONCE, HOLD = "/etc/vegas-charge-limit", "/run/vegas-charge-once", "/run/vegas-charge-hold"
+
+
+def limit_step(limit, once, plugged, cap, holding):
+    """Hold charging now? (vegas-autosleep keeps the phone awake while it charges, so this keeps running.)"""
+    if not limit or once or not plugged:
+        return False
+    return cap >= limit or (holding and cap > limit - 3)
+
+
+def charge_limit():
+    plugged = rd(C + "online", "0") != "0"
+    if not plugged and os.path.exists(ONCE):
+        os.unlink(ONCE)
+    try:
+        limit, cap = int(rd(LIMIT, "0") or 0), int(rd(B + "capacity", "0"))
+    except ValueError:
+        return False
+    hold = limit_step(limit, os.path.exists(ONCE), plugged, cap, os.path.exists(HOLD))
+    if hold != os.path.exists(HOLD):
+        if hold:
+            open(HOLD, "w").close()       # vegas-pump and vegas-battery look at it
+        else:
+            os.unlink(HOLD)
+        print(f"{cap}%: " + (f"charge limit {limit}% reached, charging stopped" if hold else "charging allowed again"),
+              flush=True)
+    return hold
+
+
+def fast_charging():
+    """vegas-fast-charge touches this file about twice a second while the charge pump runs."""
+    try:
+        return time.time() - os.stat("/run/vegas-fast-charge").st_mtime < 15
+    except OSError:
+        return False
+
+
 def main():
     global FULL_I
     if not os.path.exists(REGS):
@@ -76,15 +126,24 @@ def main():
             zone = "normal"
         cv, ichg = {"normal": (CV_NORMAL, FULL_I), "warm": (CV_LOW, SLOW_I), "cool": (CV_LOW, SLOW_I),
                     "stop-hot": (CV_LOW, 0), "stop-cold": (CV_LOW, 0)}[zone]
+        if zone == "normal" and t < 15:
+            ichg = min(ichg, 2_496_000)
+        if charge_limit():
+            ichg = 0
         wr(C + "constant_charge_voltage", cv)
         wr(C + "constant_charge_current", ichg)
         vs = vbus_stat()
-        if vs in INPUT:
+        pd = pd_contract()
+        if fast_charging():                      # the charge pump needs the rest of the adapter's current
+            wr(C + "input_current_limit", 500_000)
+        elif pd:                                   # never draw more than the adapter offered, 2 A at most
+            wr(C + "input_current_limit", min(pd[1], 2_000_000))
+        elif vs in INPUT:
             wr(C + "input_current_limit", INPUT[vs])
-        state = (zone, vs)
+        state = (zone, vs, pd)
         if state != last:
             print(f"battery {t:.1f} C: {zone} (CV {cv/1e6:.3f} V, charge {ichg/1e3:.0f} mA); "
-                  f"source {vs} -> input {INPUT.get(vs, 0)/1e3:.0f} mA", flush=True)
+                  f"source {vs}, PD {pd} -> input limit {rd(C + 'input_current_limit')} uA", flush=True)
             last = state
         time.sleep(4)
 

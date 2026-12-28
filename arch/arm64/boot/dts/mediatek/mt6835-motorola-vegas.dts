@@ -366,10 +366,15 @@
 		reg = <0x6a>;
 		interrupt-parent = <&pio>;
 		interrupts = <3 IRQ_TYPE_EDGE_FALLING>;
-		/* stock (vendor charger node): CV 4.34 V at 10-45 C, AC charge current 3 A */
-		ti,battery-regulation-voltage = <4340000>;
+		/*
+		 * 4.5 V cell: stock charges to 4.5 V at 10-45 C (battery_cv and the mmi zones), and the
+		 * stock gauge table for this battery rests at 4.47 V when full. AC charge current 3 A.
+		 * The charging service lowers the voltage outside that temperature range.
+		 */
+		ti,battery-regulation-voltage = <4500000>;
 		ti,charge-current = <3000000>;
-		ti,termination-current = <256000>;
+		/* the SC89890H counts 30 mA + 60 mA steps here, not 64 + 64: this gives 270 mA (stock 280) */
+		ti,termination-current = <320000>;
 		ti,precharge-current = <256000>;
 		ti,minimum-sys-voltage = <3500000>;
 		ti,boost-voltage = <5000000>;

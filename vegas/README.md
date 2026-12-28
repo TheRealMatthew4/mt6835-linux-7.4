@@ -121,7 +121,7 @@ Each file's SPDX line is authoritative.
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
 | Hardware video decoding | H.264, HEVC, VP9 work, see [`video/`](video/) |
 | Hardware video encoding and camera recording | H.264, HEVC; recording tried in a dark scene only |
-| USB-C fast charging | 9 V works (`fusb302`); the 30 W charge pump is not driven |
+| USB-C fast charging | 9 V works (`fusb302`). 30 W with PPS chargers is experimental and runs from userspace: [`src/fast-charge`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fast-charge) |
 | Volume and power keys | work |
 | Temperature sensors | read, including after deep sleep (see the warning above about the limits) |
 | Compressed swap (zram) | works |
@@ -148,11 +148,13 @@ vendor fuel gauge (GPL-2.0, with Motorola's changes), built out of tree from `ve
 
 On the phone, put `mt6377-battery.ko` in `/usr/local/lib/vegas-battery/$(uname -r)/` and install
 `vegas-battery-gauge.service`. Install `charge-guard/vegas-charge-guard` in `/usr/local/sbin/` with its service: it
-raises the input current for wall chargers and applies the stock battery temperature limits.
+raises the input current for wall chargers and applies the stock battery temperature limits. The battery is a 4.5 V type;
+the kernel and the guard must both be from 2026-12-28 (4.5 V) or later, or charging stops early at 4.34 V.
 
-Checked: 99 % on a full battery, unplugging is detected, deep sleep still works. Not tested: a wall charger, the
-percentage over a long discharge, sleep drain with these loaded. The first estimate after a boot uses the battery
-voltage only. If the readings are nonsense, `upower` may decide the battery is empty and suspend the phone.
+Checked: a full charge ends by itself and reads 100 %, unplugging is detected, deep sleep still works. The percentage
+used to run ahead of the battery in both directions; that is fixed in a calculation test (`battery/test/`), not yet
+checked over a real night. Not tested: sleep drain with these loaded. The first estimate after a boot uses the battery
+voltage, corrected for the charging current. If the readings are nonsense, `upower` may decide the battery is empty and suspend the phone.
 
 ## Vibration
 

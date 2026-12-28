@@ -1203,6 +1203,7 @@ void fgr_update_c_dod(struct mtk_battery *gm)
 void fgr_dod_init(struct mtk_battery *gm)
 {
 	int init_swocv = get_ptim_vbat();
+	int init_current;
 	int con0_soc = gauge_get_int_property(GAUGE_PROP_CON0_SOC);
 	int con0_uisoc = gauge_get_int_property(GAUGE_PROP_RTC_UI_SOC);
 
@@ -1217,6 +1218,15 @@ void fgr_dod_init(struct mtk_battery *gm)
 	algo->rtc_ui_soc = UNIT_TRANS_100 * con0_uisoc;
 	init_swocv = gauge_get_int_property(GAUGE_PROP_PTIM_BATTERY_VOLTAGE)
 		* 10;
+	/*
+	 * vegas: this is no open circuit voltage when the charger is in (2.7 A
+	 * lift it by 0.15 V, ten percent and more). 0.1 mV, 0.1 mA, 60 mOhm.
+	 */
+	init_current = gauge_get_int_property(GAUGE_PROP_BATTERY_CURRENT);
+	init_current = clamp(init_current, -20000, 60000);
+	init_swocv -= init_current * 60 / 1000;
+	bm_err("[%s] start: %d x0.1 mA, open circuit about %d x0.1 mV\n",
+		__func__, init_current, init_swocv);
 
 	if (algo->rtc_ui_soc == 0 || con0_soc == 0) {
 		algo->rtc_ui_soc = OCV_to_SOC_c(gm, init_swocv);
@@ -1481,123 +1491,75 @@ void fgr_bat_int1_handler(struct mtk_battery *gm)
 		__func__, algo->soc);
 }
 
-void fgr_bat_int2_h_handler(struct mtk_battery *gm)
+/* vegas-ui-step begin (also compiled by test/ui_step_test.c) */
+#define VEGAS_UI_STEP_MAX	300	/* 0.01 %: at most 3 % per update */
+
+/*
+ * How far the displayed percentage moves for a counted charge, in 0.01 %.
+ * car: change of the coulomb counter in 0.1 mAh (positive while charging).
+ * ui, soc: displayed and modelled charge, 0.01 %. full: capacity, 0.1 mAh.
+ * The step is scaled so that both reach empty, or full, together: a display
+ * that is off is corrected on the way instead of jumping.
+ * *used: the part of car the (rounded) step accounts for; the rest must be
+ * kept for the next update or the rounding adds up over a day.
+ */
+static int vegas_ui_step(int car, int ui, int soc, int full, int *used)
 {
-	int ui_gap_ht = 0;
-	/* int is_charger_exist = get_charger_exist(); */
-	int _car;
-	int delta_car_bat0;
-	struct mtk_battery_algo *algo;
-	struct fuel_gauge_table_custom_data *ptable;
-	struct fuel_gauge_custom_data *pdata;
+	long long ui_left, left, step;
+	int sign = car < 0 ? -1 : 1;
 
-	algo = &gm->algo;
-	ptable = &gm->fg_table_cust_data;
-	pdata = &gm->fg_cust_data;
-
-	_car = gauge_get_int_property(GAUGE_PROP_COULOMB);
-	delta_car_bat0 = abs(algo->prev_car_bat0 - _car);
-
-	fgr_update_uisoc_threshold(gm);
-	ui_gap_ht = delta_car_bat0 * UNIT_TRANS_100 / algo->ht_gap;
-
-	bm_debug("[%s][IN]ui_soc %d, ht_gap:[%d %d], _car[%d %d %d]\n",
-		__func__,
-		algo->ui_soc, algo->ht_gap, ui_gap_ht,
-		_car, algo->prev_car_bat0, delta_car_bat0);
-
-	if (ui_gap_ht > 100)
-		ui_gap_ht = 100;
-
-	if (ui_gap_ht > 0)
-		algo->prev_car_bat0 = _car;
-
-	if (algo->ui_soc >= 10000)
-		algo->ui_soc = 10000;
-	else {
-		if ((algo->ui_soc + ui_gap_ht) >= 10000)
-			algo->ui_soc = 10000;
-		else
-			algo->ui_soc = algo->ui_soc + ui_gap_ht;
+	car *= sign;
+	ui_left = sign < 0 ? ui : 10000 - ui;
+	left = sign < 0 ? soc : 10000 - soc;
+	*used = 0;
+	if (full <= 0 || car < full / 1000)	/* wait for 0.1 %: tiny steps round badly */
+		return 0;
+	left += car * 10000LL / full;	/* soc already includes car, ui does not */
+	/* near the end, or with a model that already is there: plain counting */
+	if (left < 100 || ui_left < 100)
+		ui_left = left = 1;
+	step = car * 10000LL * ui_left / (left * full);
+	if (step > VEGAS_UI_STEP_MAX) {
+		step = VEGAS_UI_STEP_MAX;
+		*used = sign * car;
+	} else {
+		*used = sign * (int)((step * left * full + 5000LL * ui_left) / (10000LL * ui_left));
 	}
+	return sign * (int)step;
+}
+/* vegas-ui-step end */
 
-	if (algo->ui_soc >= 10000)
-		algo->ui_soc = 10000;
+static void vegas_update_ui(struct mtk_battery *gm)
+{
+	struct mtk_battery_algo *algo = &gm->algo;
+	int car = gauge_get_int_property(GAUGE_PROP_COULOMB);
+	int used, step, ui;
 
+	fgr_update_quse(gm, 1);
+	step = vegas_ui_step(car - algo->prev_car_bat0, algo->ui_soc,
+		algo->soc, algo->quse_tb1, &used);
+	if (step) {
+		algo->prev_car_bat0 += used;
+		ui = min(algo->ui_soc + step, 10000);
+		/* 0 % comes only from the low voltage shutdown */
+		if (step < 0 && ui < 100)
+			ui = min(algo->ui_soc, 100);
+		algo->ui_soc = ui;
+	}
 	fgr_update_uisoc_ht(gm);
 	fgr_update_uisoc_lt(gm);
+	bm_debug("[%s] ui_soc %d soc %d step %d car %d\n",
+		__func__, algo->ui_soc, algo->soc, step, car);
+}
 
-	bm_debug("[%s][OUT]ui_soc %d, ui_gap_ht:%d, _car[%d %d %d]\n",
-		__func__, algo->ui_soc, ui_gap_ht,
-		_car, algo->prev_car_bat0, delta_car_bat0);
+void fgr_bat_int2_h_handler(struct mtk_battery *gm)
+{
+	vegas_update_ui(gm);
 }
 
 void fgr_bat_int2_l_handler(struct mtk_battery *gm)
 {
-	int ui_gap_lt = 0;
-	int is_charger_exist = get_charger_exist();
-	int _car;
-	int delta_car_bat0;
-	struct mtk_battery_algo *algo;
-	struct fuel_gauge_table_custom_data *ptable;
-	struct fuel_gauge_custom_data *pdata;
-
-	algo = &gm->algo;
-	ptable = &gm->fg_table_cust_data;
-	pdata = &gm->fg_cust_data;
-	_car = gauge_get_int_property(GAUGE_PROP_COULOMB);
-	delta_car_bat0 = abs(algo->prev_car_bat0 - _car);
-	fgr_update_uisoc_threshold(gm);
-
-	if (algo->ui_soc > algo->soc && algo->soc >= 100) {
-		ui_gap_lt = delta_car_bat0 * UNIT_TRANS_100 / algo->lt_gap;
-		ui_gap_lt = ui_gap_lt * algo->ui_soc / algo->soc;
-	} else
-		ui_gap_lt = delta_car_bat0 * UNIT_TRANS_100 / algo->lt_gap;
-
-	bm_debug("[%s][IN]ui_soc %d, lt_gap[%d %d] _car[%d %d %d]\n",
-		__func__,
-		algo->ui_soc, algo->lt_gap,
-		ui_gap_lt, _car,
-		algo->prev_car_bat0, delta_car_bat0);
-
-	if (ui_gap_lt > 100)
-		ui_gap_lt = 100;
-
-	if (ui_gap_lt < 0) {
-		bm_debug("[FG_ERR][%s] ui_gap_lt %d should not less than 0\n",
-			__func__,
-			ui_gap_lt);
-		ui_gap_lt = 0;
-	}
-
-	if (ui_gap_lt > 0)
-		algo->prev_car_bat0 = _car;
-
-	if (is_charger_exist == true) {
-		algo->ui_soc = algo->ui_soc - ui_gap_lt;
-	} else {
-		if (algo->ui_soc <= 100) {
-			if (algo->ui_soc == 0)
-				algo->ui_soc = 0;
-			else
-				algo->ui_soc = 100;
-		} else {
-			if ((algo->ui_soc - ui_gap_lt) < 100)
-				algo->ui_soc = 100;
-			else
-				algo->ui_soc = algo->ui_soc - ui_gap_lt;
-
-			if (algo->ui_soc < 100)
-				algo->ui_soc = 100;
-		}
-	}
-	fgr_update_uisoc_ht(gm);
-	fgr_update_uisoc_lt(gm);
-
-	bm_debug("[%s][OUT]ui_soc %d, ui_gap_lt:%d, _car[%d %d %d]\n",
-		__func__, algo->ui_soc, ui_gap_lt,
-		_car, algo->prev_car_bat0, delta_car_bat0);
+	vegas_update_ui(gm);
 }
 
 void fgr_bat_int2_handler(struct mtk_battery *gm, int source)
@@ -1707,7 +1669,8 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
  * on a full battery.  Re-anchor the whole model at 100 %: DOD 0 at the top of
  * the profile, coulomb counter zeroed, UI percentage to 100.
  */
-#define VEGAS_FULL_MIN_VBAT_MV 4250
+#define VEGAS_FULL_MIN_VBAT_MV 4400	/* 4.5 V cell */
+#define VEGAS_FULL_MAX_CURRENT 6000	/* 0.1 mA */
 
 void fgr_chr_full_handler(struct mtk_battery *gm)
 {
@@ -1717,6 +1680,12 @@ void fgr_chr_full_handler(struct mtk_battery *gm)
 	if (vbat_mv < VEGAS_FULL_MIN_VBAT_MV) {
 		bm_err("[%s] charger says full but vbat is only %d mV, ignoring\n",
 			__func__, vbat_mv);
+		return;
+	}
+	/* the main charger also stops while the charge pump does the work */
+	if (gauge_get_int_property(GAUGE_PROP_BATTERY_CURRENT) > VEGAS_FULL_MAX_CURRENT) {
+		bm_err("[%s] charger says full but the battery still takes current, ignoring\n",
+			__func__);
 		return;
 	}
 
