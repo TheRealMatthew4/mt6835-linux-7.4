@@ -41,6 +41,10 @@ On the phone, `vegas-cam-up` expects `vegas-cam-stream` and the sensor tools (wi
 
 Stop it with Ctrl-C or SIGTERM so the camera is switched off; left on, the phone will not reach deep sleep.
 
+To let every program use the camera, with the sensor on only while one is watching, see `src/phone-camera` in
+[vegas-arch-linux](https://github.com/TheRealMatthew4/vegas-arch-linux). It includes a small v4l2loopback patch that
+browsers need.
+
 ## License
 
 `vegas-cam-stream.c` and `vegas-cam-up` are MIT, Copyright (c) 2026 TheRealMatthew4 (text in `LICENSE`). The rest is

@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (camera notes)
+- `vegas/camera/README.md` points to the new on-demand camera service in vegas-arch-linux. No kernel change.
+
 ## 2026-12-28 (FUSE)
 - FUSE is now enabled in `vegas_bringup.config`. Flatpak's document portal needs it to hand apps files from outside their sandbox. Checked on one phone by reading a shared file from inside a Flatpak app.
 
