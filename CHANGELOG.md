@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-27 (USB host)
+- The USB-C port can power and use a USB drive. New driver `drivers/regulator/sc8541-otg.c` opens the fast-charge chip's input gate so the charger's 5 V reaches the socket, and the charger driver pauses charging while it powers a device. The phone cannot charge while something is plugged in.
+- `xhci-mtk-hcd` is built as a module and loaded when something is plugged in (`vegas-arch-linux/src/usb-host`).
+- Tried on one phone with one FAT drive: it mounted on plug-in and again after a replug. Keyboards, mice and hubs are not tried. A restart while a drive was half detected once hung the shutdown.
+
 ## 2026-12-27 (mobile data stalls)
 - Fixed pages hanging and connections timing out on mobile data (`vegas/modem/ccmni`): received packets were handed to GRO, whose queue this driver never flushed. In a test on one phone, 42 of 96 page loads failed before and none of 96 after.
 - Uploads are still slow (about 25 to 45 KB/s in the same tests). The cause is not known.

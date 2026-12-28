@@ -7,7 +7,7 @@ config USB_MTU3
 	depends on USB || USB_GADGET
 	depends on ARCH_MEDIATEK || COMPILE_TEST
 	depends on EXTCON || !EXTCON
-	select USB_XHCI_MTK if USB_SUPPORT && USB_XHCI_HCD
+	imply USB_XHCI_MTK if USB_SUPPORT && USB_XHCI_HCD
 	help
 	  Say Y or M here if your system runs on MediaTek SoCs with
 	  Dual Role SuperSpeed USB controller. You can select usb

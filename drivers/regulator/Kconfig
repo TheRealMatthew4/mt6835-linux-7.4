@@ -30,6 +30,13 @@ config REGULATOR_DEBUG
 	help
 	  Say yes here to enable debugging support.
 
+config REGULATOR_SC8541_OTG
+	tristate "SouthChip SC8541 USB host power gate"
+	depends on I2C
+	help
+	  Opens the SC8541 charge pump's input gate in reverse, so that the
+	  charger's 5 V boost reaches the USB socket in host mode.
+
 config REGULATOR_FIXED_VOLTAGE
 	tristate "Fixed voltage regulator support"
 	help
