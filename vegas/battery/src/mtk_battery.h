@@ -1167,6 +1167,9 @@ struct mtk_battery_sysfs_field_info {
 		struct mtk_battery_sysfs_field_info *attr, unsigned long *val);
 };
 
+/* vegas: "full" from the charger only counts below this current, 0.1 mA */
+#define VEGAS_FULL_MAX_CURRENT 6000
+
 /* coulomb service */
 extern void gauge_coulomb_service_init(struct mtk_battery *gm);
 extern void gauge_coulomb_poll(struct mtk_battery *gm);

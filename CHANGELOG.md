@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (battery status)
+- `vegas/battery`: the battery no longer reports "Full" while the 30 W charge pump is still charging it. The main charger stops when the pump does the work, and that was taken for a full battery. "Full" now also needs less than 0.6 A flowing. Only the status was wrong, not the percentage. The module loads and reports normally; it has not been watched through another fast charge yet. Rebuild `mt6377-battery.ko`; the kernel image is unchanged.
+
 ## 2026-12-28 (video memory clash, safer push-kernel.sh)
 - **If you use `vegas/u-boot/push-kernel.sh`, update it and the kernel first.** Earlier kernels listed the memory it writes to as reserved but did not really keep it free, because our device tree is switched in too late for that. The script could overwrite memory in use; it froze one phone. The kernel now reserves `0xa0000000-0xa3ffffff` in `arch/arm64/kernel/setup.c`, and the script writes nothing unless `/proc/iomem` shows the range as reserved. Install this kernel over USB, not with the old script.
 - **Video memory clash fixed** (`drivers/iommu/mtk_iommu.c`): the video processor's fixed address blocks are now kept out of the general pool, so buffers for recording or screen sharing can no longer land on them.

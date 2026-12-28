@@ -1670,7 +1670,6 @@ void fgr_vbat2_l_int_handler(struct mtk_battery *gm)
  * the profile, coulomb counter zeroed, UI percentage to 100.
  */
 #define VEGAS_FULL_MIN_VBAT_MV 4400	/* 4.5 V cell */
-#define VEGAS_FULL_MAX_CURRENT 6000	/* 0.1 mA */
 
 void fgr_chr_full_handler(struct mtk_battery *gm)
 {

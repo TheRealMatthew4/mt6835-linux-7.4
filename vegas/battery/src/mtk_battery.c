@@ -699,6 +699,14 @@ static int battery_psy_get_property(struct power_supply *psy,
 	switch (psp) {
 	case POWER_SUPPLY_PROP_STATUS:
 		val->intval = bs_data->bat_status;
+		/* the main charger also stops while the charge pump does the work */
+		if (val->intval == POWER_SUPPLY_STATUS_FULL) {
+			if (gauge_get_property_control(gm, GAUGE_PROP_BATTERY_CURRENT,
+					&curr_now, 1) == -EHOSTDOWN)
+				curr_now = gm->ibat;
+			if (curr_now > VEGAS_FULL_MAX_CURRENT)
+				val->intval = POWER_SUPPLY_STATUS_CHARGING;
+		}
 		break;
 	case POWER_SUPPLY_PROP_HEALTH:
 		bs_data->bat_health = POWER_SUPPLY_HEALTH_GOOD; /* vegas: Moto health check not ported */
