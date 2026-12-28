@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (FM radio)
+- **FM radio works**, with wired headphones as the antenna: tuning, scanning, station and song text, and sound. New Connsys I2S input in the MT6835 sound driver, and [`vegas/fm`](vegas/fm/) with a patch for MediaTek's FM driver and build notes. Mono only so far. Nothing changes until you add the modules.
+- `wmt_drv.ko` has to be rebuilt with FM switched on. With that version Wi-Fi and Bluetooth still work, and GPS found its position while the radio was playing.
+- The rate converter's registers cause a bus error when touched with their clock off. An early version of this change crashed the phone that way; the clock is now switched on first, and the register cache no longer writes them back.
+
 ## 2026-12-28 (battery status)
 - `vegas/battery`: the battery no longer reports "Full" while the 30 W charge pump is still charging it. The main charger stops when the pump does the work, and that was taken for a full battery. "Full" now also needs less than 0.6 A flowing. Only the status was wrong, not the percentage. The module loads and reports normally; it has not been watched through another fast charge yet. Rebuild `mt6377-battery.ko`; the kernel image is unchanged.
 
