@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## Known bug: USB drives can crash or freeze the phone (2026-12-27)
+Plugging in a USB drive can crash or freeze the phone. It happened twice on one phone, both times on the lock screen; the drive had also mounted correctly several times before. The first crash came one second after the USB host driver loaded. The cause is not confirmed and a fix is being worked on. Until then, do not rely on USB host mode.
+
 ## 2026-12-27 (USB host)
 - The USB-C port can power and use a USB drive. New driver `drivers/regulator/sc8541-otg.c` opens the fast-charge chip's input gate so the charger's 5 V reaches the socket, and the charger driver pauses charging while it powers a device. The phone cannot charge while something is plugged in.
 - `xhci-mtk-hcd` is built as a module and loaded when something is plugged in (`vegas-arch-linux/src/usb-host`).
