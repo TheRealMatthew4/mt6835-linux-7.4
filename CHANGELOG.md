@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (FUSE)
+- FUSE is now enabled in `vegas_bringup.config`. Flatpak's document portal needs it to hand apps files from outside their sandbox. Checked on one phone by reading a shared file from inside a Flatpak app.
+
 ## 2026-12-28 (USB drive crash fixed)
 - **Fixed USB drives crashing or freezing the phone.** Kernels built from this tree on 2026-12-27 have the bug; update them. The USB block's host and device sides share a DMA engine, and once one side had been used the other read and wrote at wrong addresses. Going from a PC cable to a drive corrupted memory, and going back could hang the microSD.
 - `drivers/usb/mtu3`: each role switch now stops the old side and resets the whole block, and the xHCI device exists only while the port is a host. `CONFIG_USB_XHCI_MTK` is now built in.
