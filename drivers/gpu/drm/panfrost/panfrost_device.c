@@ -578,8 +578,10 @@ err_resume:
 	if (pfdev->comp->pm_features & BIT(GPU_PM_CLK_DIS))
 		panfrost_clks_disable(pfdev, false);
 err_clk:
-	if (pfdev->comp->pm_features & BIT(GPU_PM_VREG_OFF))
+	if (pfdev->comp->pm_features & BIT(GPU_PM_VREG_OFF)) {
 		dev_pm_opp_set_opp(dev, NULL);
+		panfrost_devfreq_supply_off(pfdev);
+	}
 	return ret;
 }
 
@@ -595,8 +597,10 @@ static int panfrost_device_suspend(struct device *dev)
 	if (pfdev->comp->pm_features & BIT(GPU_PM_CLK_DIS))
 		panfrost_clks_disable(pfdev, false);
 
-	if (pfdev->comp->pm_features & BIT(GPU_PM_VREG_OFF))
+	if (pfdev->comp->pm_features & BIT(GPU_PM_VREG_OFF)) {
 		dev_pm_opp_set_opp(dev, NULL);
+		panfrost_devfreq_supply_off(pfdev);
+	}
 
 	return 0;
 }

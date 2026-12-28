@@ -122,11 +122,17 @@ static int panfrost_read_speedbin(struct device *dev)
  * raised SRAM first, then core; rails that fall are lowered core first, then
  * SRAM, so the SRAM rail never sits below the core rail.
  * Supply index 0 = "sram", index 1 = "mali" (see mt6835_supplies).
+ *
+ * The OPP core also expects this helper to enable the supplies. It disables the
+ * first one in dev_pm_opp_set_opp(dev, NULL), so panfrost_devfreq_supply_off()
+ * notes that and the next call enables it again.
  */
 static int panfrost_two_supply_config_regulators(struct device *dev,
 		struct dev_pm_opp *old_opp, struct dev_pm_opp *new_opp,
 		struct regulator **regulators, unsigned int count)
 {
+	struct panfrost_device *pfdev = dev_get_drvdata(dev);
+	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
 	struct dev_pm_opp_supply new_s[2] = {}, old_s[2] = {};
 	int i, ret;
 
@@ -153,6 +159,14 @@ static int panfrost_two_supply_config_regulators(struct device *dev,
 			if (ret)
 				return ret;
 		}
+	}
+	for (i = 0; i < 2; i++) {
+		if (pfdevfreq->supply_on[i])
+			continue;
+		ret = regulator_enable(regulators[i]);
+		if (ret)
+			return ret;
+		pfdevfreq->supply_on[i] = true;
 	}
 	return 0;
 }
@@ -342,4 +356,10 @@ void panfrost_devfreq_record_idle(struct panfrost_devfreq *pfdevfreq)
 	WARN_ON(--pfdevfreq->busy_count < 0);
 
 	spin_unlock_irqrestore(&pfdevfreq->lock, irqflags);
+}
+
+/* The OPP core has just disabled the first supply. */
+void panfrost_devfreq_supply_off(struct panfrost_device *pfdev)
+{
+	pfdev->pfdevfreq.supply_on[0] = false;
 }

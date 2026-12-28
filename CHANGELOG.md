@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (graphics and sleep)
+- Fixed: the kernel logged a `regulator_disable` warning each time the phone went to sleep. Panfrost never enabled its two supplies for the OPP core, which then disabled one of them. Harmless on vegas, where both are always on. Checked with a suspend rehearsal and one real sleep.
+
 ## 2026-12-28 (FM stereo)
 - **FM radio plays in stereo.** The chip only switched to stereo at signals stronger than a headphone cable usually gives. The driver patch in `vegas/fm` now moves that point by 12 dB (`stereo_boost`). Measured on four stations on one phone: left and right differ, the difference follows the music on the one checked closely, and it sounds good by ear. Rebuild `fmradio_drv_mt6631_6635.ko`; kernel unchanged.
 
