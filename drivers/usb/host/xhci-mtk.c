@@ -787,6 +787,17 @@ static int __maybe_unused xhci_mtk_resume(struct device *dev)
 	if (ret)
 		goto disable_clks;
 
+	/*
+	 * Some SoCs (MT6835) cut the controller's power in system suspend, and
+	 * all its registers come back as zero. The number of enabled slots is
+	 * never zero on a controller that was set up. Start it again and have
+	 * the USB core reset the devices; this also restarts port polling.
+	 */
+	if (!(readl(&xhci->op_regs->config_reg) & 0xff)) {
+		dev_info(dev, "controller lost its state, starting it again\n");
+		return xhci_resume(xhci, true, false);
+	}
+
 	xhci_dbg(xhci, "%s: restart port polling\n", __func__);
 	if (shared_hcd) {
 		set_bit(HCD_FLAG_POLL_RH, &shared_hcd->flags);
