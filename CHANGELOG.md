@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (Bluetooth calls, standard modem ports)
+- **Bluetooth call sound** in `vegas_btstp`: the radio keeps the sound of calls in its own memory instead of sending it like other Bluetooth data, and the driver now passes it on as normal call sound. Not heard in a real call yet. Rebuild `vegas_btstp.ko`; kernel unchanged.
+- **New `vegas/modem/wwan`:** shows the modem through Linux's WWAN framework, so ModemManager can find it with the plugin from `vegas-arch-linux`. Optional.
+- README: a USB drive survives sleep, and a USB keyboard works.
+
 ## 2026-12-28 (USB drives and sleep)
 - **Fixed: a USB drive plugged in during sleep hung USB, and the phone restarted itself a little later.** The host controller loses all its registers in deep sleep; `xhci-mtk` now notices that on wake and starts it again. The drive disconnects and comes back within about 2 seconds, so a file being copied at that moment is still interrupted. Checked with one 15-second sleep.
 

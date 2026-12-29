@@ -48,11 +48,12 @@ work:
 - Battery percentage and charging: the SC89890H charger, the fuel gauge brought to 7.4, and the charge guard.
 - Bluetooth (`vegas_btstp`) and the Wi-Fi/Bluetooth start and sleep scripts.
 - Light, proximity, pressure and compass sensors without the sensor co-processor, auto-brightness and the Compass app.
-- The modem: MediaTek's CCCI driver built for 7.4, its device tree, clock and power setup.
+- The modem: MediaTek's CCCI driver built for 7.4, its device tree, clock and power setup, and optional standard modem
+  ports for ModemManager ([`modem/wwan/`](modem/wwan/)).
 - Hardware video decoding: MediaTek's coprocessor messaging, decoder and encoder drivers brought to 7.4 ([`video/`](video/)).
 - 9 V USB-C charging.
 - USB host mode: the SC8541 gate that powers the USB-C port, and the USB controller reset that makes switching between a
-  PC and a drive safe. Tried with one USB drive; keyboards, mice and hubs are untested.
+  PC and a drive safe. Tried with one USB drive, also through sleep, and one keyboard; mice and hubs are untested.
 - NFC, the GPU's full speed and overclock points, performance modes, and switching between Linux and Android.
 
 Built on:
@@ -278,7 +279,8 @@ These need files on the root file system that are not all in this repository.
 - **ALSA profile:** copy `vegas/ucm2/conf.d` and `vegas/ucm2/MediaTek` into `/usr/share/alsa/ucm2/`.
 - **Wi-Fi and Bluetooth** use Haipeng Lin's port of MediaTek's GPL connectivity drivers and the `wmt-init` helper from
   [xt2575-mainline-linux](https://github.com/jimmielin/xt2575-mainline-linux), built against this kernel, plus the radio
-  firmware from your own phone. `vegas/wifi/btstp` is our Bluetooth driver on top of them; `vegas/wifi/vegas74-wifi` with
+  firmware from your own phone. `vegas/wifi/btstp` is our Bluetooth driver on top of them,
+  with the sound of calls (SCO, which the radio keeps in its own memory; not yet heard in a real call); `vegas/wifi/vegas74-wifi` with
   its service and sleep hook loads everything and powers the radio off around sleep (the chip does not sleep deeply
   while it is on).
 
