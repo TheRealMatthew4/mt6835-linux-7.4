@@ -270,6 +270,29 @@ firmware is `TOUCH_FW` (without it there is no touch). Then:
 BUSYBOX=/path/to/busybox STOCK_PANEL=/path/to/panel.ko TOUCH_FW=/path/to/focaltech_ts_fw_txd_ft8725.bin vegas/build.sh ../build-vegas boot-vegas.img
 ```
 
+## Android apps with Waydroid (optional)
+
+The normal build leaves out what [Waydroid](https://waydro.id) needs. To include it, build with `WAYDROID=1`:
+
+```bash
+WAYDROID=1 BUSYBOX=... STOCK_PANEL=... TOUCH_FW=... vegas/build.sh ../build-vegas boot-vegas.img
+```
+
+This adds `arch/arm64/configs/vegas_waydroid.config`. You also need Rust, because Linux 7.4 only has the Rust version of the
+binder driver: install `rustc`, its `rust-src` component and `bindgen`, then check with `make LLVM=1 rustavailable`.
+Android 13 with the MAINLINE vendor image starts and runs on the phone's GPU (Mesa, Panfrost).
+
+What went wrong here, so you do not have to find it again:
+
+- **Rebuild every separate module** (Wi-Fi, sound and so on) from scratch against this kernel, even if the version name stays the
+  same. The options change the layout of kernel structures, and old object files crash the phone while it starts.
+- **Install the kernel's own modules too** (`make modules_install`), or Android has no network.
+- Without `CONFIG_COMPAT`, Android stops after 4 seconds: the image also contains 32-bit programs.
+- Without `CONFIG_CROSS_MEMORY_ATTACH`, Android's system server crashes over and over during its start.
+- Start Waydroid after the modem is up. An Android that starts at the same time can make the modem miss its start.
+- If `/vendor` on your system points to a copy of the stock Android, hide it from the `waydroid-container` service. Waydroid
+  otherwise puts the stock Mali driver over its own Mesa one, and the display part crashes.
+
 ## Wi-Fi, Bluetooth and sound
 
 These need files on the root file system that are not all in this repository.

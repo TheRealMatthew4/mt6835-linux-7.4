@@ -789,6 +789,16 @@ static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
 		return DRM_GPU_SCHED_STAT_NO_HANG;
 	}
 
+	/*
+	 * The timeout already runs while panfrost_job_hw_submit() waits for the
+	 * GPU to power up. Until then the job is not on the hardware, and
+	 * reading a register of the unpowered GPU is a fatal external abort.
+	 */
+	if (pm_runtime_get_if_active(pfdev->base.dev) <= 0) {
+		dev_warn(pfdev->base.dev, "job timeout while the GPU is not powered up yet\n");
+		return DRM_GPU_SCHED_STAT_NO_HANG;
+	}
+
 	dev_err(pfdev->base.dev, "gpu sched timeout, js=%d, config=0x%x, status=0x%x, head=0x%x, tail=0x%x, sched_job=%p",
 		js,
 		job_read(pfdev, JS_CONFIG(js)),
@@ -801,6 +811,8 @@ static enum drm_gpu_sched_stat panfrost_job_timedout(struct drm_sched_job
 
 	atomic_set(&pfdev->reset.pending, 1);
 	panfrost_reset(pfdev, sched_job);
+
+	pm_runtime_put_autosuspend(pfdev->base.dev);
 
 	return DRM_GPU_SCHED_STAT_RESET;
 }

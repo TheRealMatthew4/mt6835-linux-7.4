@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (c) 2026 TheRealMatthew4
 # Build a boot_a image for the Motorola Moto G Power 2026 (vegas).
-#   BUSYBOX=<static aarch64 busybox> STOCK_PANEL=<panel .ko> [TOUCH_FW=<file>] vegas/build.sh <build dir> <output image>
+#   BUSYBOX=<static aarch64 busybox> STOCK_PANEL=<panel .ko> [TOUCH_FW=<file>] [WAYDROID=1] vegas/build.sh <build dir> <output image>
 # STOCK_PANEL and TOUCH_FW come from your own phone's stock software. Neither is included here.
 set -eo pipefail
 [ $# = 2 ] && [ -f "$BUSYBOX" ] && [ -f "$STOCK_PANEL" ] || { sed -n '3,6p' "$0"; exit 1; }
@@ -20,6 +20,8 @@ python3 "$src/vegas/extract-panel.py" "$STOCK_PANEL" "$src/drivers/gpu/drm/panel
 	[ -z "$TOUCH_FW" ] || echo "file /lib/firmware/focaltech_ts_fw_txd_ft8725.bin $(realpath "$TOUCH_FW") 644 0 0"
 } > "$out/initramfs.list"
 cat "$src"/arch/arm64/configs/{xt2575,vegas}_bringup.config > "$out/allconfig"
+# WAYDROID=1: also what Android in a container needs (see vegas/README.md)
+[ -z "$WAYDROID" ] || cat "$src/arch/arm64/configs/vegas_waydroid.config" >> "$out/allconfig"
 m() { make -C "$src" O="$out" ARCH=arm64 LLVM=1 -j"$(nproc)" "$@"; }
 KCONFIG_ALLCONFIG="$out/allconfig" m allnoconfig
 m mediatek/mt6835-motorola-vegas.dtb
