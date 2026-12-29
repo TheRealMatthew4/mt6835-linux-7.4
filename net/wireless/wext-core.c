@@ -472,6 +472,14 @@ void wireless_send_event(struct net_device *	dev,
 #endif
 
 	/*
+	 * Some drivers report an event before they register the device. It has
+	 * no ifindex then, and a link message for ifindex 0 makes listeners
+	 * such as systemd-resolved abort.
+	 */
+	if (dev->reg_state == NETREG_UNINITIALIZED)
+		return;
+
+	/*
 	 * Nothing in the kernel sends scan events with data, be safe.
 	 * This is necessary because we cannot fix up scan event data
 	 * for compat, due to being contained in 'extra', but normally
