@@ -2,6 +2,12 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-28 (Bluetooth sound)
+- **Fixed: choppy sound on Bluetooth headphones that connect to the phone by themselves**, as most do when switched on. The radio firmware used only small packets on such links, about 86 kbit/s, and close to half of the music was dropped. `vegas_btstp` now names the allowed packet types when the link is up. Measured with the same clip: 179 packets skipped in 9 seconds before, none after. Rebuild `vegas_btstp.ko`; kernel unchanged.
+
+## 2026-12-28 (power supply list)
+- Fixed: reading `/sys/kernel/debug/regulator/regulator_summary` locked up for good and took the charging service with it, until a forced restart. The I2C driver switched a placeholder supply for every message to the charger. It now uses a bus supply only when the device tree gives the bus one, and the placeholder is gone. Checked with five reads in a row; sleep and USB drives not retested yet.
+
 ## 2026-12-28 (graphics and sleep)
 - Fixed: the kernel logged a `regulator_disable` warning each time the phone went to sleep. Panfrost never enabled its two supplies for the OPP core, which then disabled one of them. Harmless on vegas, where both are always on. Checked with a suspend rehearsal and one real sleep.
 

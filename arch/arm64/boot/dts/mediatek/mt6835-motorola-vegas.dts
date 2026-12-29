@@ -351,11 +351,6 @@
 };
 
 &i2c5 {
-	/*
-	 * The bus driver asks for an optional "vbus" supply and the lookup also searches the chips on the bus, where
-	 * it finds the Type-C one. That one comes from the charger on this same bus, so neither would ever probe.
-	 */
-	vbus-supply = <&i2c5_vbus>;
 	pinctrl-names = "default";
 	pinctrl-0 = <&i2c5_pins>;
 	clock-frequency = <400000>;
@@ -1795,11 +1790,4 @@
 		 <&vencsys CLK_VEN1_CKE0_LARB>,
 		 <&vencsys CLK_VEN1_CKE1_VENC>;
 	clock-names = "ven", "ven-larb", "ven-venc";
-};
-
-&{/} {
-	i2c5_vbus: regulator-i2c5-vbus {
-		compatible = "regulator-fixed";
-		regulator-name = "i2c5-vbus";
-	};
 };
