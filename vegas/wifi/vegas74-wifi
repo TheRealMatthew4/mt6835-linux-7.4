@@ -6,10 +6,20 @@
 # and wmt-init is their helper (github.com/jimmielin/xt2575-mainline-linux).
 D=/usr/local/lib/vegas-wifi/$(uname -r); R=/run/vegas74-wifi
 power() { for i in 1 2 3 4 5; do echo "$1" > /dev/wmtWifi && return 0; sleep 2; done; return 1; }
+# Without the factory address the driver makes one up from the time since power-on, so it differs at every
+# start. Keep one in /etc/vegas-wifi-address (put your factory address there if you know it).
+address() {
+	F=/etc/vegas-wifi-address; C=/usr/lib/firmware/wifi.cfg
+	A=$(grep -m1 -i -x -E '([0-9a-f]{2}:){5}[0-9a-f]{2}' $F 2>/dev/null)
+	[ -n "$A" ] || { A=02$(od -An -N5 -tx1 /dev/urandom | tr ' ' :); echo "$A" > $F; }
+	grep -q -x "MacAddr $A" $C 2>/dev/null && grep -q -x "MacOverride 1" $C && return
+	{ grep -v -E '^Mac(Addr|Override) ' $C 2>/dev/null; echo "MacOverride 1"; echo "MacAddr $A"; } > $C.new && mv $C.new $C
+}
 case $1 in
 start)
 	[ -d "$D" ] || { echo "no modules for $(uname -r)"; exit 1; }
 	mkdir -p $R
+	address
 	for m in btif_drv wmt_drv; do [ -d /sys/module/$m ] || insmod $D/$m.ko || exit 1; done
 	systemd-run -q --unit=vegas74-wmtinit -p StandardOutput=file:$R/wmt.log -p StandardError=file:$R/wmt.log $D/wmt-init -k
 	for i in $(seq 1 100); do grep -q 'stp mode: 0' $R/wmt.log 2>/dev/null && break; sleep 0.2; done

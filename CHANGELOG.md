@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (Wi-Fi address)
+- **Fixed: the phone had a different Wi-Fi hardware address after every start**, so routers took it for a new device each time. Without the factory address, the driver makes one up from the time since power-on. `vegas/wifi/vegas74-wifi` now keeps one in `/etc/vegas-wifi-address`: put your phone's own address there, or it creates one at the first start. Kernel unchanged.
+
 ## 2026-12-29 (startup fixes)
 - **The memory card is now checked for errors at every start.** The kernel was built to refuse a check of a mounted card, so the check failed every time and was skipped (`BLK_DEV_WRITE_MOUNTED`). `init.vegas` lets repairs run without questions, and the startup watchdog waits for them. A clean card adds almost no time; a full check of a 128 GB card took 11 seconds.
 - **Fixed: `systemd-resolved` crashed once at every start.** The Wi-Fi driver sends a wireless event before its device is registered, which reached programs as network device number 0. The kernel now drops such early events.
