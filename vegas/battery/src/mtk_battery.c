@@ -4222,7 +4222,7 @@ int battery_psy_init(struct platform_device *pdev)
 			&(pdev->dev), &gm->bs_data.psd, &gm->bs_data.psy_cfg);
 	/* Receive the charger's change events (plug/unplug, charge state). */
 	if (!IS_ERR(gm->bs_data.psy) && !IS_ERR_OR_NULL(gm->bs_data.chg_psy)) {
-		static char *vegas_supplied_from[1];
+		static const char *vegas_supplied_from[1];
 
 		vegas_supplied_from[0] = (char *)gm->bs_data.chg_psy->desc->name;
 		gm->bs_data.psy->supplied_from = vegas_supplied_from;

@@ -2,6 +2,12 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (final Linux 7.4)
+- **Updated from 7.4-rc1 to the final Linux 7.4** (5,836 upstream changes). Everything the phone did before still works in our tests: screen, touch, deep sleep, Wi-Fi, Bluetooth, calls, camera, video, sound, fingerprint and charging. FurMark runs at the same speed.
+- The power cycle for `MTK_SCPD_CYCLE_AT_INIT` domains moved to where 7.4 now powers all domains on.
+- `mt6377-battery` builds with the read-only name list that 7.4 expects.
+- **Rebuild every separate module**: the version name changed from `7.4.0-rc1-vegas+` to `7.4.0-vegas+`, and so did the folders the modules are loaded from.
+
 ## 2026-12-29 (Wi-Fi address)
 - **Fixed: the phone had a different Wi-Fi hardware address after every start**, so routers took it for a new device each time. Without the factory address, the driver makes one up from the time since power-on. `vegas/wifi/vegas74-wifi` now keeps one in `/etc/vegas-wifi-address`: put your phone's own address there, or it creates one at the first start. Kernel unchanged.
 
