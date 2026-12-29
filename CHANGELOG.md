@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (charger after a USB device)
+- **Fixed a cause of the phone not charging after swapping a USB drive for the charger.** If the charger sent a reset before the port had finished connecting, `tcpm` acted on the role left from the drive, switched the phone's own power output on and never switched it off again. The port now ignores a reset while nothing is attached. The bug is also in Linux 7.4 itself. It showed up once here; the cause comes from the code and matching log times, not from a repeat of the fault.
+
 ## 2026-12-29 (final Linux 7.4)
 - **Updated from 7.4-rc1 to the final Linux 7.4** (5,836 upstream changes). Everything the phone did before still works in our tests: screen, touch, deep sleep, Wi-Fi, Bluetooth, calls, camera, video, sound, fingerprint and charging. FurMark runs at the same speed.
 - The power cycle for `MTK_SCPD_CYCLE_AT_INIT` domains moved to where 7.4 now powers all domains on.

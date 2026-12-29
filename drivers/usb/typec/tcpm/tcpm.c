@@ -7075,6 +7075,14 @@ static void _tcpm_pd_hard_reset(struct tcpm_port *port)
 		break;
 	}
 
+	/*
+	 * Before the port is attached, pwr_role is left over from the previous
+	 * partner. Acting on it could turn VBUS and VCONN on, and tcpm_detach()
+	 * would not turn them off again.
+	 */
+	if (!port->attached)
+		return;
+
 	if (port->ams != NONE_AMS)
 		port->ams = NONE_AMS;
 	if (port->hard_reset_count < PD_N_HARD_RESET_COUNT)
