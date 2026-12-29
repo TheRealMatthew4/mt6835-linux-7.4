@@ -15,6 +15,7 @@
 #include <linux/spinlock.h>
 #include <linux/delay.h>
 #include <linux/unaligned.h>
+#include <linux/workqueue.h>
 #include <net/bluetooth/bluetooth.h>
 #include <net/bluetooth/hci_core.h>
 
@@ -34,6 +35,65 @@ static DEFINE_SPINLOCK(rx_lock);
 static u8 rx_buf[RX_MAX];
 static unsigned int rx_len;
 static bool vbt_running;
+
+/*
+ * On a link that the other side opened, the firmware uses only small packets
+ * until it is told which types it may use. That carries about 86 kbit/s, too
+ * little for music. The Bluetooth core names the types only when it opens the
+ * link itself, so do it here for the others, as Android does.
+ */
+static bdaddr_t in_addr;		/* last ACL connection request; rx_lock */
+static bool in_valid;			/* rx_lock */
+static u16 in_handle[4];		/* links to set up; rx_lock */
+static unsigned int in_count;		/* rx_lock */
+
+static void vbt_ptype_work(struct work_struct *work)
+{
+	struct hci_cp_change_conn_ptype cp;
+	struct hci_dev *hdev = vbt_hdev;
+	struct sk_buff *skb;
+
+	for (;;) {
+		spin_lock_irq(&rx_lock);
+		if (!in_count) {
+			spin_unlock_irq(&rx_lock);
+			return;
+		}
+		cp.handle = cpu_to_le16(in_handle[--in_count]);
+		spin_unlock_irq(&rx_lock);
+
+		cp.pkt_type = cpu_to_le16(hdev->pkt_type & ACL_PTYPE_MASK);
+		skb = hci_cmd_sync(hdev, HCI_OP_CHANGE_CONN_PTYPE, sizeof(cp), &cp,
+				   HCI_CMD_TIMEOUT);
+		if (!IS_ERR(skb))
+			kfree_skb(skb);
+		else if (PTR_ERR(skb) != -ENODATA)	/* accepted: a status event has no data */
+			bt_dev_warn(hdev, "could not set the packet types: %ld", PTR_ERR(skb));
+	}
+}
+static DECLARE_WORK(ptype_work, vbt_ptype_work);
+
+/* Called with rx_lock held, for each event before the Bluetooth core gets it. */
+static void vbt_watch_links(const u8 *pkt, unsigned int len)
+{
+	const struct hci_ev_conn_request *req = (const void *)(pkt + 3);
+	const struct hci_ev_conn_complete *done = (const void *)(pkt + 3);
+
+	if (pkt[1] == HCI_EV_CONN_REQUEST && len >= 3 + sizeof(*req)) {
+		if (req->link_type == ACL_LINK) {
+			bacpy(&in_addr, &req->bdaddr);
+			in_valid = true;
+		}
+	} else if (pkt[1] == HCI_EV_CONN_COMPLETE && len >= 3 + sizeof(*done)) {
+		if (!in_valid || done->link_type != ACL_LINK || bacmp(&done->bdaddr, &in_addr))
+			return;
+		in_valid = false;
+		if (!done->status && in_count < ARRAY_SIZE(in_handle)) {
+			in_handle[in_count++] = le16_to_cpu(done->handle);
+			schedule_work(&ptype_work);
+		}
+	}
+}
 
 /* Length of the complete H4 packet at the start of buf, 0 if more bytes are
  * needed, or -1 if the type byte is not valid. */
@@ -98,6 +158,8 @@ static void vbt_stp_rx(const u8 *data, int size)
 		if (need == 0 || need > rx_len)
 			break;
 		vbt_hdev->stat.byte_rx += need;
+		if (rx_buf[0] == HCI_EVENT_PKT)
+			vbt_watch_links(rx_buf, need);
 		vbt_deliver(rx_buf, need);
 		memmove(rx_buf, rx_buf + need, rx_len - need);
 		rx_len -= need;
@@ -112,6 +174,8 @@ static int vbt_open(struct hci_dev *hdev)
 		return 0;
 	spin_lock_irq(&rx_lock);
 	rx_len = 0;
+	in_valid = false;
+	in_count = 0;
 	spin_unlock_irq(&rx_lock);
 
 	mtk_wcn_stp_set_bluez(1);
@@ -239,6 +303,7 @@ static void __exit vbt_exit(void)
 
 	hci_unregister_dev(hdev);
 	vbt_close(hdev);
+	cancel_work_sync(&ptype_work);
 	vbt_hdev = NULL;
 	hci_free_dev(hdev);
 }
