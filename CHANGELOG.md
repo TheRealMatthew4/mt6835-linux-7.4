@@ -2,6 +2,10 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (startup fixes)
+- **The memory card is now checked for errors at every start.** The kernel was built to refuse a check of a mounted card, so the check failed every time and was skipped (`BLK_DEV_WRITE_MOUNTED`). `init.vegas` lets repairs run without questions, and the startup watchdog waits for them. A clean card adds almost no time; a full check of a 128 GB card took 11 seconds.
+- **Fixed: `systemd-resolved` crashed once at every start.** The Wi-Fi driver sends a wireless event before its device is registered, which reached programs as network device number 0. The kernel now drops such early events.
+
 ## 2026-12-29 (Bluetooth calls, standard modem ports)
 - **Bluetooth call sound** in `vegas_btstp`: the radio keeps the sound of calls in its own memory instead of sending it like other Bluetooth data, and the driver now passes it on as normal call sound. Not heard in a real call yet. Rebuild `vegas_btstp.ko`; kernel unchanged.
 - **New `vegas/modem/wwan`:** shows the modem through Linux's WWAN framework, so ModemManager can find it with the plugin from `vegas-arch-linux`. Optional.

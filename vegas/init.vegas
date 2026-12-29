@@ -69,8 +69,22 @@ Type=oneshot
 ExecStart=/run/vegas74/busybox touch /run/vegas74/ok
 EOF
 	ln -s ../vegas74-ok.service $U/multi-user.target.wants/
+	# Check the card before it is written to. There is no keyboard to answer questions: repair by itself
+	mkdir -p $U/systemd-fsck-root.service.d
+	cat > $U/systemd-fsck-root.service.d/50-vegas.conf <<EOF
+[Service]
+SetCredential=fsck.repair:yes
+ExecStartPre=/run/vegas74/busybox touch /run/vegas74/fsck
+ExecStopPost=/run/vegas74/busybox rm -f /run/vegas74/fsck
+ExecStartPost=/run/vegas74/busybox rm -f /run/vegas74/fsck
+EOF
 	mkfifo /run/vegas74/wait
-	( exec 9>/proc/sysrq-trigger; cd /run; read -t 240 x <>vegas74/wait; [ -e vegas74/ok ] || echo b >&9 ) </dev/null >/dev/null 2>&1 &
+	# 240 s, not counting the time a check of the card takes (30 minutes at most)
+	( exec 9>/proc/sysrq-trigger; cd /run; n=0 t=0
+	while [ $n -lt 12 ] && [ $t -lt 90 ]; do
+		read -t 20 x <>vegas74/wait; [ -e vegas74/ok ] && exit
+		t=$((t+1)); [ -e vegas74/fsck ] || n=$((n+1))
+	done; echo b >&9 ) </dev/null >/dev/null 2>&1 &
 	say "=== switch_root into Arch on the microSD card ==="
 	umount /sys/fs/pstore
 	for m in dev proc sys run; do mount --move /$m $N/$m; done
