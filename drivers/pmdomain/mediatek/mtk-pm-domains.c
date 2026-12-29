@@ -911,7 +911,7 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 		return ERR_PTR(-EINVAL);
 	}
 
-	pd = devm_kzalloc(scpsys->dev, sizeof(*pd), GFP_KERNEL);
+	pd = devm_kzalloc_obj(scpsys->dev, *pd);
 	if (!pd)
 		return ERR_PTR(-ENOMEM);
 
@@ -940,12 +940,14 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 				pd->num_clks++;
 		}
 
-		pd->clks = devm_kcalloc(scpsys->dev, pd->num_clks, sizeof(*pd->clks), GFP_KERNEL);
+		pd->clks = devm_kzalloc_objs(scpsys->dev, *pd->clks,
+					     pd->num_clks);
 		if (!pd->clks)
 			return ERR_PTR(-ENOMEM);
 
-		pd->subsys_clks = devm_kcalloc(scpsys->dev, pd->num_subsys_clks,
-					       sizeof(*pd->subsys_clks), GFP_KERNEL);
+		pd->subsys_clks = devm_kzalloc_objs(scpsys->dev,
+						    *pd->subsys_clks,
+						    pd->num_subsys_clks);
 		if (!pd->subsys_clks)
 			return ERR_PTR(-ENOMEM);
 
@@ -1001,12 +1003,6 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 		pd->genpd.flags |= GENPD_FLAG_IRQ_SAFE;
 	}
 
-	/*
-	 * Initially turn on all domains to make the domains usable
-	 * with !CONFIG_PM and to get the hardware in sync with the
-	 * software.  The unused domains will be switched off during
-	 * late_init time.
-	 */
 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF)) {
 		bool domain_is_on;
 
@@ -1018,33 +1014,8 @@ generic_pm_domain *scpsys_add_one_domain(struct scpsys *scpsys, struct device_no
 		if (domain_is_on)
 			dev_warn(scpsys->dev,
 				 "%pOF: A default off power domain has been ON\n", node);
-	} else {
-		ret = pd->genpd.power_on(&pd->genpd);
-		if (ret < 0) {
-			dev_err(scpsys->dev, "%pOF: failed to power on domain: %d\n", node, ret);
-			goto err_put_subsys_clocks;
-		}
-
-		/*
-		 * Some domains hold hardware state that the bootloader set up
-		 * and that only a power cycle returns to its reset value. Cycle
-		 * such a domain once now, before any consumer uses it, so that
-		 * consumers always start from the same state as after a
-		 * suspend/resume cycle.
-		 */
-		if (MTK_SCPD_CAPS(pd, MTK_SCPD_CYCLE_AT_INIT)) {
-			ret = pd->genpd.power_off(&pd->genpd);
-			if (!ret)
-				ret = pd->genpd.power_on(&pd->genpd);
-			if (ret < 0) {
-				dev_err(scpsys->dev, "%pOF: failed to cycle domain: %d\n",
-					node, ret);
-				goto err_put_subsys_clocks;
-			}
-		}
-
-		if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON))
-			pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
+	} else if (MTK_SCPD_CAPS(pd, MTK_SCPD_ALWAYS_ON)) {
+		pd->genpd.flags |= GENPD_FLAG_ALWAYS_ON;
 	}
 
 	if (MTK_SCPD_CAPS(pd, MTK_SCPD_ACTIVE_WAKEUP))
@@ -1122,7 +1093,7 @@ err_put_node:
 	return ret;
 }
 
-static void scpsys_remove_one_domain(struct scpsys_domain *pd)
+static void scpsys_remove_one_domain(struct scpsys_domain *pd, bool powered_on)
 {
 	struct scpsys *scpsys = pd->scpsys;
 	int ret;
@@ -1137,19 +1108,30 @@ static void scpsys_remove_one_domain(struct scpsys_domain *pd)
 			"failed to remove domain '%s' : %d - state may be inconsistent\n",
 			pd->genpd.name, ret);
 
-	if (scpsys->soc_data->type == SCPSYS_MTCMOS_TYPE_HW_VOTER) {
-		if (scpsys_hwv_domain_is_enable_done(pd))
+	/*
+	 * Domains with MTK_SCPD_KEEP_DEFAULT_OFF are registered as off and were
+	 * never powered on by this driver (nothing can use them before the
+	 * provider is added), so their clocks were never enabled. If the
+	 * bootloader left one on, running the power-off sequence here would
+	 * disable clocks that are not enabled.
+	 */
+	if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF))
+		goto put_clocks;
+
+	if (powered_on) {
+		if (scpsys->soc_data->type == SCPSYS_MTCMOS_TYPE_HW_VOTER)
 			scpsys_hwv_power_off_internal(pd);
-	} else {
-		if (scpsys_domain_is_on(pd) || MTK_SCPD_CAPS(pd, MTK_SCPD_SIMPLE_PWRSEQ))
+		else
 			scpsys_power_off_internal(pd);
 	}
 
+put_clocks:
 	clk_bulk_put(pd->num_clks, pd->clks);
 	clk_bulk_put(pd->num_subsys_clks, pd->subsys_clks);
 }
 
-static void scpsys_domain_cleanup(struct scpsys *scpsys, u8 *domains_idx, u8 num_probed)
+static void scpsys_domain_cleanup(struct scpsys *scpsys, u8 *domains_idx,
+				  u8 num_probed, u8 num_powered)
 {
 	struct generic_pm_domain *genpd;
 	struct scpsys_domain *pd;
@@ -1161,7 +1143,7 @@ static void scpsys_domain_cleanup(struct scpsys *scpsys, u8 *domains_idx, u8 num
 		genpd = scpsys->pd_data.domains[pd_idx];
 		if (genpd) {
 			pd = to_scpsys_domain(genpd);
-			scpsys_remove_one_domain(pd);
+			scpsys_remove_one_domain(pd, i < num_powered);
 		}
 	}
 }
@@ -1252,8 +1234,8 @@ static int scpsys_get_bus_protection_legacy(struct device *dev, struct scpsys *s
 		return 0;
 	}
 
-	scpsys->bus_prot = devm_kmalloc_array(dev, num_regmaps,
-					      sizeof(*scpsys->bus_prot), GFP_KERNEL);
+	scpsys->bus_prot = devm_kmalloc_objs(dev, *scpsys->bus_prot,
+					     num_regmaps);
 	if (!scpsys->bus_prot)
 		return -ENOMEM;
 
@@ -1285,8 +1267,8 @@ static int scpsys_get_bus_protection(struct device *dev, struct scpsys *scpsys)
 				     "Cannot get access controllers: expected %u, got %d\n",
 				     soc->num_bus_prot_blocks, num_handles);
 
-	scpsys->bus_prot = devm_kmalloc_array(dev, soc->num_bus_prot_blocks,
-					      sizeof(*scpsys->bus_prot), GFP_KERNEL);
+	scpsys->bus_prot = devm_kmalloc_objs(dev, *scpsys->bus_prot,
+					     soc->num_bus_prot_blocks);
 	if (!scpsys->bus_prot)
 		return -ENOMEM;
 
@@ -1402,6 +1384,7 @@ static int scpsys_probe(struct platform_device *pdev)
 	struct scpsys *scpsys;
 	int num_domains, ret;
 	u8 num_added_pds = 0;
+	u8 num_powered_pds = 0;
 	u8 *added_pds_idx;
 
 	soc = of_device_get_match_data(&pdev->dev);
@@ -1412,7 +1395,7 @@ static int scpsys_probe(struct platform_device *pdev)
 
 	num_domains = soc->num_domains + soc->num_hwv_domains;
 
-	scpsys = devm_kzalloc(dev, struct_size(scpsys, domains, num_domains), GFP_KERNEL);
+	scpsys = devm_kzalloc_flex(dev, *scpsys, domains, num_domains);
 	if (!scpsys)
 		return -ENOMEM;
 
@@ -1477,6 +1460,49 @@ static int scpsys_probe(struct platform_device *pdev)
 		return ret;
 	}
 
+	/*
+	 * Initially turn on all domains to make the domains usable
+	 * with !CONFIG_PM and to get the hardware in sync with the
+	 * software.  The unused domains will be switched off during
+	 * late_init time.
+	 *
+	 * Do this only once every domain has got its supply and clocks,
+	 * so that a probe deferral leaves the hardware as it was found:
+	 * the bootloader may still be using a domain that is already on.
+	 */
+	for (; num_powered_pds < num_added_pds; num_powered_pds++) {
+		struct scpsys_domain *pd;
+
+		pd = to_scpsys_domain(scpsys->domains[added_pds_idx[num_powered_pds]]);
+		if (MTK_SCPD_CAPS(pd, MTK_SCPD_KEEP_DEFAULT_OFF))
+			continue;
+
+		ret = pd->genpd.power_on(&pd->genpd);
+		if (ret < 0) {
+			dev_err(dev, "%s: failed to power on domain: %d\n",
+				pd->genpd.name, ret);
+			goto err_cleanup_domains;
+		}
+
+		/*
+		 * Some domains hold hardware state that the bootloader set up
+		 * and that only a power cycle returns to its reset value. Cycle
+		 * such a domain once now, before any consumer uses it, so that
+		 * consumers always start from the same state as after a
+		 * suspend/resume cycle.
+		 */
+		if (MTK_SCPD_CAPS(pd, MTK_SCPD_CYCLE_AT_INIT)) {
+			ret = pd->genpd.power_off(&pd->genpd);
+			if (!ret)
+				ret = pd->genpd.power_on(&pd->genpd);
+			if (ret < 0) {
+				dev_err(dev, "%s: failed to cycle domain: %d\n",
+					pd->genpd.name, ret);
+				goto err_cleanup_domains;
+			}
+		}
+	}
+
 	ret = of_genpd_add_provider_onecell(np, &scpsys->pd_data);
 	if (ret) {
 		dev_err(dev, "failed to add provider: %d\n", ret);
@@ -1487,7 +1513,7 @@ static int scpsys_probe(struct platform_device *pdev)
 	return 0;
 
 err_cleanup_domains:
-	scpsys_domain_cleanup(scpsys, added_pds_idx, num_added_pds);
+	scpsys_domain_cleanup(scpsys, added_pds_idx, num_added_pds, num_powered_pds);
 	return ret;
 }
 
