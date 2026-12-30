@@ -280,13 +280,34 @@ WAYDROID=1 BUSYBOX=... STOCK_PANEL=... TOUCH_FW=... vegas/build.sh ../build-vega
 
 This adds `arch/arm64/configs/vegas_waydroid.config`. You also need Rust, because Linux 7.4 only has the Rust version of the
 binder driver: install `rustc`, its `rust-src` component and `bindgen`, then check with `make LLVM=1 rustavailable`.
+The build stops with a message if Rust or one of the options is missing.
+
+The network parts are modules. The build puts them in `../build-vegas/modules-to-install`. Copy them to the phone before you start
+the new kernel, for example with the memory card in your PC, mounted at `/mnt`:
+
+```bash
+sudo cp -a ../build-vegas/modules-to-install/lib/modules/* /mnt/usr/lib/modules/
+sudo depmod -b /mnt $(cat ../build-vegas/include/config/kernel.release)
+```
+
+Then flash the image as described below. To check the running kernel on the phone:
+
+```bash
+zcat /proc/config.gz | grep -E 'BINDER_IPC_RUST|CROSS_MEMORY_ATTACH|CONFIG_COMPAT='   # three lines ending in =y
+sudo modprobe -a veth bridge nft_masq && echo network modules found
+```
+
+After that, install Waydroid from your distribution and run `sudo waydroid init`.
 Android 13 with the MAINLINE vendor image starts and runs on the phone's GPU (Mesa, Panfrost).
 
 What went wrong here, so you do not have to find it again:
 
-- **Rebuild every separate module** (Wi-Fi, sound and so on) from scratch against this kernel, even if the version name stays the
-  same. The options change the layout of kernel structures, and old object files crash the phone while it starts.
-- **Install the kernel's own modules too** (`make modules_install`), or Android has no network.
+- **Rebuild every separate module** (Wi-Fi, sound and so on) from scratch against this kernel and install it in the folders of the
+  new version name, `7.4.0-vegas-wd+`. The options change the layout of kernel structures, and old object files crash the phone
+  while it starts.
+- **Install the kernel's own modules too** (see above), or Android has no network.
+- If Android runs but no app icons appear on the Linux side, the session cannot see the binder devices. This happens when the
+  `waydroid-container` service has its own private mounts: mount binderfs outside of that service.
 - Without `CONFIG_COMPAT`, Android stops after 4 seconds: the image also contains 32-bit programs.
 - Without `CONFIG_CROSS_MEMORY_ATTACH`, Android's system server crashes over and over during its start.
 - Start Waydroid after the modem is up. An Android that starts at the same time can make the modem miss its start.

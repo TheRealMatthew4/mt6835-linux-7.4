@@ -2,6 +2,13 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-29 (easier Waydroid build)
+- **The `WAYDROID=1` build now stops with a message if something is missing.** Before, it left the binder driver out without a word if Rust was not set up, and Android then could not start.
+- It also collects the kernel's modules in `modules-to-install`, ready to copy to the phone. `vegas/README.md` has the commands, a check for the running kernel, and what to do if Android runs but shows no app icons.
+- **The Waydroid kernel now has its own version name, `7.4.0-vegas-wd+`**, so the phone cannot load modules of the normal build by mistake. They do not fit and crash it. If you built it earlier, install your modules again under the new name.
+- Tested from a fresh download: built with these instructions, started on the phone, and Android 13 came up on it.
+- The normal build is unchanged.
+
 ## 2026-12-29 (Android apps, and a GPU crash)
 - **New optional build for [Waydroid](https://waydro.id): `WAYDROID=1 vegas/build.sh ...`.** It adds `arch/arm64/configs/vegas_waydroid.config`: the binder driver (Rust), memory sharing, 32-bit programs, and the network options Android uses. Android 13 starts and runs on the phone's GPU. The normal build stays as it was. What you need, and what went wrong here, is in `vegas/README.md`.
 - **Fixed a crash in the GPU driver.** If the GPU took longer than half a second to switch on, Panfrost's job timeout read a register of the unpowered GPU, and the phone restarted. It now waits until the GPU is on. The bug is also in Linux 7.4 itself. We checked the fix by delaying the power-on on purpose, three times.

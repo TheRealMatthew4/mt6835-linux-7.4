@@ -23,9 +23,20 @@ cat "$src"/arch/arm64/configs/{xt2575,vegas}_bringup.config > "$out/allconfig"
 # WAYDROID=1: also what Android in a container needs (see vegas/README.md)
 [ -z "$WAYDROID" ] || cat "$src/arch/arm64/configs/vegas_waydroid.config" >> "$out/allconfig"
 m() { make -C "$src" O="$out" ARCH=arm64 LLVM=1 -j"$(nproc)" "$@"; }
+# without a working Rust the build would leave the binder driver out and say nothing
+[ -z "$WAYDROID" ] || m rustavailable || { echo "WAYDROID=1 needs Rust: install rustc, rust-src and bindgen, see vegas/README.md"; exit 1; }
 KCONFIG_ALLCONFIG="$out/allconfig" m allnoconfig
+if [ -n "$WAYDROID" ]; then
+	missing=$(grep '^CONFIG_' "$src/arch/arm64/configs/vegas_waydroid.config" | grep -vxFf "$out/.config" || true)
+	[ -z "$missing" ] || { echo "These Waydroid options did not get into the kernel:"; echo "$missing"; exit 1; }
+fi
 m mediatek/mt6835-motorola-vegas.dtb
 m Image.gz
 m modules    # writes Module.symvers, which the out of tree modules in vegas/ build against
 mkbootimg --header_version 4 --kernel "$out/arch/arm64/boot/Image.gz" -o "$img"
+if [ -n "$WAYDROID" ]; then
+	rm -rf "$out/modules-to-install"
+	m INSTALL_MOD_PATH="$out/modules-to-install" INSTALL_MOD_STRIP=1 modules_install
+	echo "copy to /usr/lib/modules on the phone: $out/modules-to-install/lib/modules/$(cat "$out/include/config/kernel.release")"
+fi
 echo "built $img"
