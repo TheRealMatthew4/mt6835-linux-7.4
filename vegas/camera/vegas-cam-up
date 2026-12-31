@@ -27,6 +27,7 @@ esac
 # Leaving the camera powered would keep the phone out of deep sleep.
 off() {
     trap - EXIT
+    trap '' TERM INT HUP          # a second stop must not cut this short: the sensor would stay powered
     /usr/local/bin/$tool stop 2>/dev/null
     for i in 0 1 2; do echo 0 > $P/cam${i}_power; done
     echo 0 > $P/camsys_on

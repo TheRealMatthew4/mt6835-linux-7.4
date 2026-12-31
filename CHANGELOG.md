@@ -2,6 +2,11 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-31 (90 and 60 Hz, quiet log)
+- **The screen can now run at 90 and 60 Hz as well as 120.** 120 Hz stays the default. The slower rates keep the panel's clock and wait longer between frames. Counted on the phone: 60.3 and 90.5 pictures per second, no display errors. How much power this saves with the screen on has not been measured properly.
+- **The log no longer fills up.** A message for every power switch of the graphics chip made about 32 lines and 100 writes to the memory card per second. It is a debug message now, and the card gets about 2 writes per second.
+- **`vegas-cam-up`: a second stop could leave the camera sensor powered.** It now finishes switching off.
+
 ## 2026-12-30 (phone locks up while the GPU wakes)
 - **Fixed a lock-up that ended in a restart, usually into fastboot.** If the GPU's speed was changed at the moment the GPU was waking up, each side waited for the other: setting the speed holds the clock lock and waits for the GPU's clock controller to wake, and waking it needs the same lock. Touch, memory card and everything else that needs a clock then stopped as well. Panfrost now changes the speed only while the GPU is awake, and otherwise applies it as soon as it wakes.
 - It happened once here, and the kernel's crash report shows both sides waiting. With the fix, about 296,000 speed changes during 11,500 wake-ups in one minute caused no failure, and all 11 speeds were applied correctly. We did not repeat the lock-up on the old kernel on purpose.

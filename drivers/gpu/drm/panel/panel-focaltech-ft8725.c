@@ -45,17 +45,28 @@ static inline struct ft8725 *to_ft8725(struct drm_panel *panel)
 	return container_of(panel, struct ft8725, panel);
 }
 
-static const struct drm_display_mode ft8725_mode_120 = {
-	.clock = FT8725_STOCK_CLOCK,
-	.hdisplay = 1080,
-	.hsync_start = FT8725_STOCK_HSS,
-	.hsync_end = FT8725_STOCK_HSE,
-	.htotal = FT8725_STOCK_HT,
-	.vdisplay = 2388,
-	.vsync_start = FT8725_STOCK_VSS,
-	.vsync_end = FT8725_STOCK_VSE,
-	.vtotal = FT8725_STOCK_VT,
-	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
+/*
+ * The panel runs at 120 Hz. The slower rates keep the pixel clock and wait longer
+ * before each frame: "extra" is the number of blank lines added for that.
+ * 120 Hz comes first, it is the preferred mode.
+ */
+#define FT8725_MODE(extra, flags) {			\
+	.clock = FT8725_STOCK_CLOCK,			\
+	.hdisplay = 1080,				\
+	.hsync_start = FT8725_STOCK_HSS,		\
+	.hsync_end = FT8725_STOCK_HSE,			\
+	.htotal = FT8725_STOCK_HT,			\
+	.vdisplay = 2388,				\
+	.vsync_start = FT8725_STOCK_VSS + (extra),	\
+	.vsync_end = FT8725_STOCK_VSE + (extra),	\
+	.vtotal = FT8725_STOCK_VT + (extra),		\
+	.type = DRM_MODE_TYPE_DRIVER | (flags),		\
+}
+
+static const struct drm_display_mode ft8725_modes[] = {
+	FT8725_MODE(0, DRM_MODE_TYPE_PREFERRED),	/* 120 Hz */
+	FT8725_MODE(FT8725_STOCK_VT / 3, 0),		/* 90 Hz */
+	FT8725_MODE(FT8725_STOCK_VT, 0),		/* 60 Hz */
 };
 
 static int ft8725_init_sequence(struct ft8725 *ctx)
@@ -166,20 +177,23 @@ static int ft8725_get_modes(struct drm_panel *panel,
 			    struct drm_connector *connector)
 {
 	struct drm_display_mode *mode;
+	int i;
 
-	mode = drm_mode_duplicate(connector->dev, &ft8725_mode_120);
-	if (!mode)
-		return -ENOMEM;
+	for (i = 0; i < ARRAY_SIZE(ft8725_modes); i++) {
+		mode = drm_mode_duplicate(connector->dev, &ft8725_modes[i]);
+		if (!mode)
+			return i ? i : -ENOMEM;
 
-	drm_mode_set_name(mode);
-	drm_mode_probed_add(connector, mode);
+		drm_mode_set_name(mode);
+		drm_mode_probed_add(connector, mode);
+	}
 
 	/* Approximate size of the 6.8" panel; the vendor tree does not state it. */
 	connector->display_info.width_mm = 71;
 	connector->display_info.height_mm = 157;
 	connector->display_info.bpc = 8;
 
-	return 1;
+	return ARRAY_SIZE(ft8725_modes);
 }
 
 static const struct drm_panel_funcs ft8725_funcs = {
