@@ -144,8 +144,11 @@ the bus on MT6835. A tight loop of fresh readings crashed the old kernel after a
 locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
 is not known.
 
-**Known issue:** once (2026-12-24), the kernel crashed 1.7 seconds into booting, while switching off unused clocks
-(external abort in `clk_disable_unused`). The cause is not known.
+**Fixed on 2026-12-31:** once (2026-12-24), the kernel crashed 1.7 seconds into booting, while switching off unused
+clocks (external abort in `clk_disable_unused`). The likely cause: the display power domain is switched off and on once
+at boot, and when that times out, the driver took every power domain down. It now tries again, and leaves the domain on
+if it cannot be switched off. A faked timeout crashed the old kernel in the same place and not the new one, and 20 of 20
+normal boots were clean. The real timeout has not been seen again; it would now log `disp: power-off 1 of 3 failed`.
 
 The image built here boots Arch from the microSD card, or stays at a serial shell if there is none. Debug messages are
 still in the drivers.

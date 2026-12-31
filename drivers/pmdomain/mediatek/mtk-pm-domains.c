@@ -37,6 +37,8 @@
 #define MTK_POLL_DELAY_US		10
 #define MTK_POLL_TIMEOUT		USEC_PER_SEC
 
+#define SCPSYS_CYCLE_TRIES		3
+
 #define MTK_HWV_POLL_DELAY_US		5
 #define MTK_HWV_POLL_TIMEOUT		(300 * USEC_PER_MSEC)
 
@@ -1375,6 +1377,70 @@ static const struct of_device_id scpsys_of_match[] = {
 	{ }
 };
 
+/*
+ * Bring a domain back to fully on after a failed power-off, whichever step
+ * failed. Its clocks are still enabled then. Every step here is harmless if
+ * the power-off did not get that far.
+ */
+static int scpsys_undo_power_off(struct scpsys_domain *pd)
+{
+	int ret;
+
+	ret = scpsys_ctl_pwrseq_on(pd);
+	if (ret)
+		return ret;
+
+	ret = scpsys_bus_protect_disable(pd, BUS_PROT_IGNORE_SUBCLK);
+	if (ret)
+		return ret;
+
+	ret = scpsys_sram_enable(pd);
+	if (ret)
+		return ret;
+
+	return scpsys_bus_protect_disable(pd, 0);
+}
+
+/*
+ * Power a domain that is on off and on again. A step can time out on rare
+ * boots. Giving up would take every other domain down with this one, so try
+ * again, and if the domain cannot be switched off, leave it on.
+ */
+static int scpsys_cycle_domain(struct scpsys_domain *pd)
+{
+	struct device *dev = pd->scpsys->dev;
+	int ret, err, try;
+
+	for (try = 1; try <= SCPSYS_CYCLE_TRIES; try++) {
+		ret = pd->genpd.power_off(&pd->genpd);
+		if (!ret)
+			break;
+
+		dev_warn(dev, "%s: power-off %d of %d failed: %d\n",
+			 pd->genpd.name, try, SCPSYS_CYCLE_TRIES, ret);
+
+		err = scpsys_undo_power_off(pd);
+		if (err)
+			return err;
+	}
+
+	if (ret) {
+		dev_err(dev, "%s: left on without a power cycle\n", pd->genpd.name);
+		return 0;
+	}
+
+	for (try = 1; try <= SCPSYS_CYCLE_TRIES; try++) {
+		ret = pd->genpd.power_on(&pd->genpd);
+		if (!ret)
+			break;
+
+		dev_warn(dev, "%s: power-on %d of %d failed: %d\n",
+			 pd->genpd.name, try, SCPSYS_CYCLE_TRIES, ret);
+	}
+
+	return ret;
+}
+
 static int scpsys_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -1492,9 +1558,7 @@ static int scpsys_probe(struct platform_device *pdev)
 		 * suspend/resume cycle.
 		 */
 		if (MTK_SCPD_CAPS(pd, MTK_SCPD_CYCLE_AT_INIT)) {
-			ret = pd->genpd.power_off(&pd->genpd);
-			if (!ret)
-				ret = pd->genpd.power_on(&pd->genpd);
+			ret = scpsys_cycle_domain(pd);
 			if (ret < 0) {
 				dev_err(dev, "%s: failed to cycle domain: %d\n",
 					pd->genpd.name, ret);

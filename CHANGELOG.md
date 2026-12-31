@@ -2,9 +2,13 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-31 (crash while starting up)
+- **Fixed a crash during boot**, seen once on 2026-12-24. If switching the display power domain off and on at boot timed out, all power domains were taken down and the kernel then crashed on the unpowered display clocks. `mtk-pm-domains` now tries up to three times, and leaves the domain on if it cannot be switched off.
+- Tested with faked timeouts (the old code crashes in the same place, the new code starts normally), 20 clean boots and 3 sleeps. The real timeout has not been seen again, so this is the likely cause and not a proven one.
+
 ## 2026-12-31 (status)
 - `vegas/README.md`: the top and the status table are up to date, with the fingerprint reader and emergency alerts added, and link to the list of what still needs work. For a short time today it called the phone fully functional; that was too strong.
-- `vegas/README.md`: the crash while reading the battery gauge is now listed as fixed (the fix was published on 2026-12-25), and a crash during boot, seen once, was added.
+- `vegas/README.md`: the crash while reading the battery gauge is now listed as fixed (the fix was published on 2026-12-25).
 
 ## 2026-12-31 (90 and 60 Hz, quiet log)
 - **The screen can now run at 90 and 60 Hz as well as 120.** 120 Hz stays the default. The slower rates keep the panel's clock and wait longer between frames. Counted on the phone: 60.3 and 90.5 pictures per second, no display errors. How much power this saves with the screen on has not been measured properly.
