@@ -4,6 +4,7 @@ Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng 
 
 ## 2026-12-31 (status)
 - `vegas/README.md`: the top and the status table are up to date, with the fingerprint reader and emergency alerts added, and link to the list of what still needs work. For a short time today it called the phone fully functional; that was too strong.
+- `vegas/README.md`: the crash while reading the battery gauge is now listed as fixed (the fix was published on 2026-12-25), and a crash during boot, seen once, was added.
 
 ## 2026-12-31 (90 and 60 Hz, quiet log)
 - **The screen can now run at 90 and 60 Hz as well as 120.** 120 Hz stays the default. The slower rates keep the panel's clock and wait longer between frames. Counted on the phone: 60.3 and 90.5 pictures per second, no display errors. How much power this saves with the screen on has not been measured properly.
