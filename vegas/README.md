@@ -134,15 +134,16 @@ Each file's SPDX line is authoritative.
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
-| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. 4G is sometimes refused after a restart, and uploads are slow on a weak signal. Sleep with cellular on has been tested for up to 10 minutes; battery drain with it on is not measured |
+| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. 4G is sometimes refused after a restart, and uploads are slow on a weak signal. With cellular on, one phone slept for over 4 hours at a stretch, waking briefly for the modem; battery drain with it on is not measured |
 
 **Fixed on 2026-12-24:** the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge was
 being read. After a failed read, `spmi-mtk-pmif` sent the command again without releasing the failed one, which aborts
 the bus on MT6835. A tight loop of fresh readings crashed the old kernel after about 6,000; with the fix, 236,000 passed.
 
-**Known issue:** once, on the first wake after a boot, the display produced no frame (`flip_done timed out`), a CPU hard
-locked and the phone restarted. That was 1 wake in 65 on this image; 8 fresh boots repeating it did not fail. The cause
-is not known.
+**Known issue, seen once (2026-12-23):** on the first wake after a boot, CPU 0 stopped answering and the phone restarted.
+There was also no picture (`flip_done timed out`), because CPU 0 handles the display's interrupts. The cause is not
+known. It has not come back: on 2026-12-31, 21 boots with two sleeps each were clean, and one phone's log shows about
+1,500 sleeps since 2026-12-28 with no lock-up in the kernel log.
 
 **Fixed on 2026-12-31:** once (2026-12-24), the kernel crashed 1.7 seconds into booting, while switching off unused
 clocks (external abort in `clk_disable_unused`). The likely cause: the display power domain is switched off and on once
