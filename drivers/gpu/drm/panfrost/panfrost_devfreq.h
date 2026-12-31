@@ -5,6 +5,7 @@
 #define __PANFROST_DEVFREQ_H__
 
 #include <linux/devfreq.h>
+#include <linux/mutex.h>
 #include <linux/spinlock.h>
 #include <linux/ktime.h>
 
@@ -33,6 +34,11 @@ struct panfrost_devfreq {
 	 * because these can be updated concurrently between multiple jobs.
 	 */
 	spinlock_t lock;
+
+	/* Protects the fields below and changes of the clock rate. */
+	struct mutex rate_lock;
+	bool awake;			/* the GPU's clocks are on */
+	unsigned long pending_rate;	/* to be set at the next resume */
 };
 
 int panfrost_devfreq_init(struct panfrost_device *pfdev);

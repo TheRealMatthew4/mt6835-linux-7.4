@@ -2,6 +2,10 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2026-12-30 (phone locks up while the GPU wakes)
+- **Fixed a lock-up that ended in a restart, usually into fastboot.** If the GPU's speed was changed at the moment the GPU was waking up, each side waited for the other: setting the speed holds the clock lock and waits for the GPU's clock controller to wake, and waking it needs the same lock. Touch, memory card and everything else that needs a clock then stopped as well. Panfrost now changes the speed only while the GPU is awake, and otherwise applies it as soon as it wakes.
+- It happened once here, and the kernel's crash report shows both sides waiting. With the fix, about 296,000 speed changes during 11,500 wake-ups in one minute caused no failure, and all 11 speeds were applied correctly. We did not repeat the lock-up on the old kernel on purpose.
+
 ## 2026-12-29 (easier Waydroid build)
 - **The `WAYDROID=1` build now stops with a message if something is missing.** Before, it left the binder driver out without a word if Rust was not set up, and Android then could not start.
 - It also collects the kernel's modules in `modules-to-install`, ready to copy to the phone. `vegas/README.md` has the commands, a check for the running kernel, and what to do if Android runs but shows no app icons.

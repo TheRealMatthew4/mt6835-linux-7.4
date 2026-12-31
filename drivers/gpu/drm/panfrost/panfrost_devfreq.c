@@ -32,17 +32,36 @@ static int panfrost_devfreq_target(struct device *dev, unsigned long *freq,
 				   u32 flags)
 {
 	struct panfrost_device *pfdev = dev_get_drvdata(dev);
+	struct panfrost_devfreq *pfdevfreq = &pfdev->pfdevfreq;
 	struct dev_pm_opp *opp;
-	int err;
+	int err = 0;
 
 	opp = devfreq_recommended_opp(dev, freq, flags);
 	if (IS_ERR(opp))
 		return PTR_ERR(opp);
 	dev_pm_opp_put(opp);
 
-	err = dev_pm_opp_set_rate(dev, *freq);
+	/*
+	 * Setting the rate takes the clock framework's prepare lock and then
+	 * resumes the clock's provider.  While the GPU is being resumed (or
+	 * suspended) that provider changes state too, and its power domain
+	 * needs the prepare lock: each side would wait for the other.  So the
+	 * rate is only set while the GPU is up, which keeps the provider up;
+	 * otherwise panfrost_devfreq_resume() sets it.  Resuming the GPU here
+	 * is no way out, as its callbacks need the devfreq lock held by our
+	 * caller and wait for the governor's work, which may be our caller.
+	 */
+	mutex_lock(&pfdevfreq->rate_lock);
+	if (pfdevfreq->awake) {
+		err = dev_pm_opp_set_rate(dev, *freq);
+		if (!err)
+			pfdevfreq->pending_rate = 0;
+	} else {
+		pfdevfreq->pending_rate = *freq;
+	}
 	if (!err)
-		pfdev->pfdevfreq.current_frequency = *freq;
+		pfdevfreq->current_frequency = *freq;
+	mutex_unlock(&pfdevfreq->rate_lock);
 
 	return err;
 }
@@ -224,6 +243,8 @@ int panfrost_devfreq_init(struct panfrost_device *pfdev)
 	pfdevfreq->opp_of_table_added = true;
 
 	spin_lock_init(&pfdevfreq->lock);
+	mutex_init(&pfdevfreq->rate_lock);
+	pfdevfreq->awake = true;	/* the probe holds the GPU up */
 
 	panfrost_devfreq_reset(pfdevfreq);
 
@@ -313,6 +334,21 @@ void panfrost_devfreq_resume(struct panfrost_device *pfdev)
 
 	panfrost_devfreq_reset(pfdevfreq);
 
+	/* The clocks are on again: catch up with what was asked for meanwhile. */
+	mutex_lock(&pfdevfreq->rate_lock);
+	pfdevfreq->awake = true;
+	if (pfdevfreq->pending_rate) {
+		int err = dev_pm_opp_set_rate(pfdev->base.dev,
+					      pfdevfreq->pending_rate);
+
+		if (err)
+			dev_warn_ratelimited(pfdev->base.dev,
+					     "setting the rate after resume failed: %d\n",
+					     err);
+		pfdevfreq->pending_rate = 0;
+	}
+	mutex_unlock(&pfdevfreq->rate_lock);
+
 	devfreq_resume_device(pfdevfreq->devfreq);
 }
 
@@ -323,7 +359,12 @@ void panfrost_devfreq_suspend(struct panfrost_device *pfdev)
 	if (!pfdevfreq->devfreq)
 		return;
 
+	/* Waits for the governor's work, which may be setting a rate. */
 	devfreq_suspend_device(pfdevfreq->devfreq);
+
+	mutex_lock(&pfdevfreq->rate_lock);
+	pfdevfreq->awake = false;
+	mutex_unlock(&pfdevfreq->rate_lock);
 }
 
 void panfrost_devfreq_record_busy(struct panfrost_devfreq *pfdevfreq)
