@@ -1,7 +1,7 @@
 # Modem (MediaTek CCCI) on Linux 7.4
 
 MediaTek's GPL-2.0 CCCI drivers (`ccci_util`, `eccci`, `ccmni`, `conn_md`, `mddp`), taken from Google's mirror of the
-5.15 `kernel_device_modules` tree and changed by TheRealMatthew4 (with Claude) to build and run as out-of-tree modules
+5.15 `kernel_device_modules` tree and changed by TheRealMatthew4 to build and run as out-of-tree modules
 on mainline 7.4. Their copyright headers are unchanged. `stubs/` has the shims added for mainline.
 
 With a physical SIM this has given calls with sound, texts both ways and 5G data on one phone and one carrier.

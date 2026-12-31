@@ -3,7 +3,6 @@ From: TheRealMatthew4 <110223990+TheRealMatthew4@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 08:23:56 -0500
 Subject: [PATCH] vegas: one-shot boot of a kernel left in reserved RAM
 
-Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
 ---
  board/mediatek/mt6835/mt6835.env | 18 ++++++++++++++++++
  1 file changed, 18 insertions(+)

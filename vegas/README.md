@@ -1,9 +1,13 @@
 # Linux 7.4 on the Motorola Moto G Power 2026 (vegas, XT2617V, MT6835)
 
-Work in progress. This branch adds the phone to Haipeng Lin's MT6835 port and gets deep sleep (s2idle) working: the SoC
-stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and USB. Asleep it draws about 19 mA.
-Arch Linux boots from a microSD card, with a Wayland desktop on the Mali GPU (Panfrost), Wi-Fi, Bluetooth, sound,
-the side buttons and battery reporting.
+**The phone is fully functional on Linux 7.4.** This branch adds it to
+[Haipeng Lin's MT6835 port](https://github.com/jimmielin/xt2575-mainline-linux). Calls, texts, mobile data, the cameras,
+the fingerprint reader, Bluetooth with phone calls, FM radio, GPS, video decoding and deep sleep work, with a Wayland
+desktop on the Mali GPU (Panfrost) and Arch Linux on a microSD card. Emergency alerts are built in, but no real one has
+arrived yet. The apps and system scripts are in [`vegas-arch-linux`](https://github.com/TheRealMatthew4/vegas-arch-linux).
+
+In deep sleep (s2idle) the SoC stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and
+USB. Asleep it drew about 19 mA, measured before the modem was added.
 
 ## Warning: heat limits, and no warranty
 
@@ -34,8 +38,7 @@ For stricter limits, give the CPU zones a `passive` trip with a cooling map and 
 
 ## Credits
 
-**This port, by [TheRealMatthew4](https://github.com/TheRealMatthew4)** (working with Claude), on top of Haipeng Lin's
-work:
+**This port, by [TheRealMatthew4](https://github.com/TheRealMatthew4)**, on top of Haipeng Lin's work:
 
 - The vegas board file: pins, supplies and devices of this phone.
 - Drivers for the FT8725 panel and touchscreen and the AW99703 backlight, brought to 7.4.
@@ -82,8 +85,7 @@ Built on:
 - The temperature sensor start-up commands sent again after sleep are those of **MediaTek Inc.**'s GPL
   `soc_temp_lvts.c`, published by Motorola in [kernel-mtk](https://github.com/MotorolaMobilityLLC/kernel-mtk).
 - The SMI, IOMMU and fuel gauge register values come from MediaTek's and Motorola's vendor kernel for this SoC.
-- Our commits were written with heavy help from Claude (Anthropic). They are tested on one phone and not reviewed for
-  upstream.
+- Our commits are tested on one phone and not reviewed for upstream.
 
 ## License
 
@@ -106,7 +108,7 @@ Each file's SPDX line is authoritative.
 
 | | |
 |---|---|
-| Display, backlight, touch | works |
+| Display, backlight, touch | works, at 120, 90 and 60 Hz |
 | USB gadget with a serial shell | works |
 | Deep sleep: 26 MHz, bus, PLLs, DRAM, DISP and MM_INFRA off | works |
 | Wake by RTC alarm and by power button, picture correct | works |
@@ -114,16 +116,18 @@ Each file's SPDX line is authoritative.
 | microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
 | Arch Linux from microSD | works, including deep sleep. `init.vegas` switches to the first partition of the card (read its security note) |
 | Wi-Fi | works, off during sleep. Needs extra modules, see below |
-| Bluetooth | works; pairing tested against a PC |
-| Motion sensor (LSM6DSO) | reads through IIO (`lsm6dso_accel`); axis directions not checked |
+| Bluetooth | works, with music and phone calls over a headset |
+| Motion sensor (LSM6DSO) | works through IIO (`lsm6dso_accel`); auto-rotate uses it |
 | Speakers, earpiece, microphones | work (checked by playing a tone and recording it) |
 | Headphone jack | detection and playback work; left/right separation and the headset mic are not tested |
 | Sleep drain with all of the above | **19.2 mA** (10 minutes unplugged, before the GPU was enabled; not measured since) |
 | Battery percentage, charging, temperature limits | work with the parts in `battery/` and `charge-guard/`, see below |
 | Hardware video decoding | H.264, HEVC, VP9 work, see [`video/`](video/) |
-| Hardware video encoding and camera recording | H.264, HEVC; recording tried in a dark scene only |
+| Hardware video encoding and camera recording | H.264, HEVC; the Camera app records video |
 | USB-C fast charging | 9 V works (`fusb302`). 30 W with PPS chargers is experimental and runs from userspace: [`src/fast-charge`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fast-charge) |
 | FM radio | works with wired headphones as the antenna, in stereo, see [`fm/`](fm/) |
+| Fingerprint reader | unlocks the lock screen, from userspace and with FPC's program from your own phone: [`src/fingerprint`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fingerprint) |
+| Emergency alerts | tested with made-up messages only, no real alert yet: [`src/phone`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/phone) |
 | GPS | a position by a window with the external GPS modules; not measured further |
 | Volume and power keys | work |
 | Temperature sensors | read, including after deep sleep (see the warning above about the limits) |

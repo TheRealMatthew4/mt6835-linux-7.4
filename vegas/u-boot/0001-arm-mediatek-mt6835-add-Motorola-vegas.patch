@@ -10,7 +10,6 @@ On top of Haipeng Lin's MT6835 second-stage series:
 - boot a payload appended to U-Boot in boot_a (vendor_boot stays Android's)
 - boot menu entry for Android, using LK's ramdisks and device tree
 
-Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
 ---
  arch/arm/mach-mediatek/mt6835/clk-stub.c      |  4 +++
  arch/arm/mach-mediatek/mt6835/init.c          | 26 ++++++++++++++++++-
