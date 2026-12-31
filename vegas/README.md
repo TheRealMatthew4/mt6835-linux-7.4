@@ -1,10 +1,10 @@
 # Linux 7.4 on the Motorola Moto G Power 2026 (vegas, XT2617V, MT6835)
 
-**The phone is fully functional on Linux 7.4.** This branch adds it to
+**Most of the phone works on Linux 7.4, but it is not finished:** see
+[what still needs work](https://github.com/TheRealMatthew4/mt6835-mainline#still-to-work-on). This branch adds the phone to
 [Haipeng Lin's MT6835 port](https://github.com/jimmielin/xt2575-mainline-linux). Calls, texts, mobile data, the cameras,
 the fingerprint reader, Bluetooth with phone calls, FM radio, GPS, video decoding and deep sleep work, with a Wayland
-desktop on the Mali GPU (Panfrost) and Arch Linux on a microSD card. Emergency alerts are built in, but no real one has
-arrived yet. The apps and system scripts are in [`vegas-arch-linux`](https://github.com/TheRealMatthew4/vegas-arch-linux).
+desktop on the Mali GPU (Panfrost) and Arch Linux on a microSD card. All of it was tried on one phone only. The apps and system scripts are in [`vegas-arch-linux`](https://github.com/TheRealMatthew4/vegas-arch-linux).
 
 In deep sleep (s2idle) the SoC stops its 26 MHz clock, bus, PLLs and DRAM, and wakes with a correct picture, touch and
 USB. Asleep it drew about 19 mA, measured before the modem was added.
@@ -127,14 +127,14 @@ Each file's SPDX line is authoritative.
 | USB-C fast charging | 9 V works (`fusb302`). 30 W with PPS chargers is experimental and runs from userspace: [`src/fast-charge`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fast-charge) |
 | FM radio | works with wired headphones as the antenna, in stereo, see [`fm/`](fm/) |
 | Fingerprint reader | unlocks the lock screen, from userspace and with FPC's program from your own phone: [`src/fingerprint`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/fingerprint) |
-| Emergency alerts | tested with made-up messages only, no real alert yet: [`src/phone`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/phone) |
+| Emergency alerts | **unproven**: tested with made-up messages only, no real alert yet: [`src/phone`](https://github.com/TheRealMatthew4/vegas-arch-linux/tree/main/src/phone) |
 | GPS | a position by a window with the external GPS modules; not measured further |
 | Volume and power keys | work |
 | Temperature sensors | read, including after deep sleep (see the warning above about the limits) |
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
-| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. Sleep with cellular on has been tested for up to 10 minutes; battery drain with it on is not measured |
+| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. 4G is sometimes refused after a restart, and uploads are slow on a weak signal. Sleep with cellular on has been tested for up to 10 minutes; battery drain with it on is not measured |
 
 **Known issue:** twice, the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge
 was being read, and the watchdog restarted the phone. The cause is not known.
