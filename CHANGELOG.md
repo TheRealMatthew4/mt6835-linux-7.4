@@ -2,6 +2,9 @@
 
 Changes this fork adds for the Motorola Moto G Power 2026. It builds on Haipeng Lin's (jimmielin) mainline MT6835 work; see `vegas/README.md` for credits.
 
+## 2027-01-01 (a night asleep)
+- `vegas/README.md`: one whole night asleep with cellular on: 57 % to 53 % in 10 hours 50 minutes (9:12 PM to 8:02 AM), about 0.4 % an hour, asleep 98.9 % of the time, in 21 sleeps with none failed, no restart and no kernel errors. One phone, one night, and the battery only reports whole percents.
+
 ## 2026-12-31 (first wake after a boot)
 - `vegas/README.md`: the crash on the first wake is described better: CPU 0 stopped answering, and the missing picture was a result of that. The cause is still not known, and 42 sleeps after 21 fresh boots did not bring it back. Sleep with cellular on has now run for over 4 hours.
 

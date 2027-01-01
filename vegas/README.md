@@ -115,6 +115,7 @@ Each file's SPDX line is authoritative.
 | Sleep drain | **18.9 mA** (5 minutes unplugged, one unbroken sleep, by the PMIC's charge counter). It was 85 mA before items 5 to 8 below. About 250 mA awake with the screen on |
 | microSD slot | works (SDR104), and the card survives deep sleep (10 cycles). It is kept powered asleep, so do not swap it then |
 | Arch Linux from microSD | works, including deep sleep. `init.vegas` switches to the first partition of the card (read its security note) |
+| A whole night asleep, cellular on | **57 % to 53 % in 10 hours 50 minutes (9:12 PM to 8:02 AM), about 0.4 % an hour**, asleep 98.9 % of the time, in 21 sleeps with none failed, no restart and no kernel errors (2026-12-31, unplugged, 5G standby). Once, on one phone; the battery only reports whole percents |
 | Wi-Fi | works, off during sleep. Needs extra modules, see below |
 | Bluetooth | works, with music and phone calls over a headset |
 | Motion sensor (LSM6DSO) | works through IIO (`lsm6dso_accel`); auto-rotate uses it |
@@ -134,7 +135,7 @@ Each file's SPDX line is authoritative.
 | Compressed swap (zram) | works |
 | GPU (Mali-G57, Panfrost) | works; 120 fps in es2gears under a Wayland compositor; deep sleep still works |
 | Cameras | all three take pictures and preview, see [`camera/`](camera/) |
-| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. 4G is sometimes refused after a restart, and uploads are slow on a weak signal. With cellular on, one phone slept for over 4 hours at a stretch, waking briefly for the modem; battery drain with it on is not measured |
+| Modem | calls with sound, texts and 5G data work with a physical SIM ([`modem/`](modem/)). Calls and texts wake a sleeping phone; mobile data does not. 4G is sometimes refused after a restart, and uploads are slow on a weak signal. With cellular on, one phone slept through a whole night, see above |
 
 **Fixed on 2026-12-24:** the kernel crashed with a bus error (SError in `pmif_spmi_read_cmd`) while the battery gauge was
 being read. After a failed read, `spmi-mtk-pmif` sent the command again without releasing the failed one, which aborts
@@ -168,7 +169,7 @@ the kernel and the guard must both be from 2026-12-28 (4.5 V) or later, or charg
 
 Checked: a full charge ends by itself and reads 100 %, unplugging is detected, deep sleep still works. The percentage
 used to run ahead of the battery in both directions; that is fixed in a calculation test (`battery/test/`), not yet
-checked over a real night. Not tested: sleep drain with these loaded. The first estimate after a boot uses the battery
+checked over a full charge and discharge. Sleep drain with these loaded: see the whole night above. The first estimate after a boot uses the battery
 voltage, corrected for the charging current. If the readings are nonsense, `upower` may decide the battery is empty and suspend the phone.
 
 ## Vibration
